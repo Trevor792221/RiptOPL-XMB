@@ -46,6 +46,8 @@ Leave **Settings > System > General > IGR Path** blank to come back to this Ript
 - **PS2 games:** hold L1+L2+R1+R2 and press Start+Select. If the in-game menu opens, choose **Exit Game**.
 - **PS1 games:** open Ember's menu and choose **Exit Game**. This build adds `exit path` to Ember's `settings.txt` unless you have set one.
 
+**On BlueRetro, use the [PS button](#ps-button-blueretro) instead of holding the combo by hand.** By default, L2+R2+Start+Select is also a BlueRetro shortcut that switches the adapter to flightstick mode when you let go. Press those four again to switch back.
+
 You still land in the PS2 browser when:
 
 - this RiptOPL was started from USB (PS2 games)
@@ -53,13 +55,65 @@ You still land in the PS2 browser when:
 - RetroAchievements is on for that game, because there isn't enough memory left
 - the game uses the Neutrino core, or has Mode 6 (Disable IGR) on
 
+## PS button (BlueRetro)
+
+With a [BlueRetro](https://github.com/darthcloud/BlueRetro) adapter, the PS button on a PS5 controller can open the in-game menu, like on a PS3. BlueRetro makes one button press the whole menu combo: L1+L2+R1+R2+Start+Select.
+
+### 1. Turn on the in-game menu
+
+In RiptOPL, turn on **Settings > PS2 Games > In-game reset > In-Game Menu (Beta)** and save. With it off, the PS button exits the game right away.
+
+### 2. Map the button
+
+You need Chrome or Edge on a computer with Bluetooth, or Chrome on an Android phone. iPhones and iPads don't work.
+
+1. Turn the PS2 on and turn the controller **off** (hold PS for about 10 seconds). BlueRetro can't be found while a controller is connected.
+2. Open [blueretro.io/advance.html](https://blueretro.io/advance.html), click **Connect BlueRetro**, select it in the list and click **Pair**.
+3. Under **Mapping Config**, choose the first Bluetooth device. Set **Src label** to **PS4 / PS5** and **Dst label** to **PSX / PS2**.
+4. Find the row with **PS** under Src and change its Dest from **Analog** to **L1**. If it stays on Analog, the button also switches analog mode on and off.
+5. Click **+** five times and fill in the new rows. Give them the same **Dest ID** as the first PS row and leave the other values alone.
+
+   | Src | Dest |
+   |---|---|
+   | PS | L1 (the row you changed) |
+   | PS | L2 |
+   | PS | R1 |
+   | PS | R2 |
+   | PS | Start |
+   | PS | Select |
+
+6. Click **Save** under the mappings and turn the controller back on. The change works right away.
+
+For another controller, choose its type under **Src label** and use its Home button in place of PS.
+
+### What it does
+
+| Where | PS button |
+|---|---|
+| PS2 game (OPL core) | Opens the in-game menu |
+| PS1 game (Ember) | Opens Ember's menu |
+| RiptOPL's game list | Opens RiptOPL's main menu |
+| Neutrino games | No menu |
+
+### Why it sometimes has to be held
+
+Hold the button until the menu appears, and don't press anything else. RiptOPL can only pause a PS2 game safely when the game isn't sending graphics to the screen. It checks once per frame, so a quick tap works if the game is idle at that moment. In a busy scene it keeps trying for up to about 2 seconds, but only while the button is held. If you let go first, the press is dropped.
+
+The button also does nothing while a game isn't reading the controller, such as on some loading screens and early logos.
+
+### If it won't connect
+
+- Close every other BlueRetro tab. Only one can be connected at a time.
+- Remove BlueRetro from **Settings > Bluetooth & devices** in Windows, and from `chrome://settings/content/bluetoothDevices` in Chrome.
+- Turn the PS2 off for 10 seconds, turn it back on and try again. If that fails, restart the computer or use an Android phone.
+
 ## Going back
 
 Start your normal RiptOPL. Both share one settings file, so pick another theme there if you like.
 
 ## Status
 
-Reported working on a real PS2. RiptOPL's test suite passes with these changes. It is based on RiptOPL's development code from December 27, 2026, not on a stable release.
+Reported working on a real PS2. The PS button is reported working with a PS5 controller on a BlueRetro adapter. RiptOPL's test suite passes with these changes. It is based on RiptOPL's development code from December 27, 2026, not on a stable release.
 
 ## Building it yourself
 
