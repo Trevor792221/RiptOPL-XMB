@@ -30,7 +30,7 @@ The theme needs this build to move. In the normal RiptOPL it shows as a plain li
 
 ## Download
 
-**[Download RiptOPL-Crossbar-USB.zip](https://github.com/Trevor792221/RiptOPL-Theme/raw/main/download/RiptOPL-Crossbar-USB.zip)**
+**[Download RiptOPL-Crossbar-USB.zip](https://github.com/Trevor792221/RiptOPL-XMB/raw/main/download/RiptOPL-Crossbar-USB.zip)**
 
 The folders inside are laid out for a USB drive, so there is nothing to rearrange.
 
