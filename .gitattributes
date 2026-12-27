@@ -1,0 +1,5 @@
+*.ELF binary
+*.png binary
+*.mp4 binary
+*.patch -text
+*.cfg -text

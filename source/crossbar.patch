@@ -1,0 +1,1303 @@
+diff --git a/.github/scripts/test_cfg_titles.py b/.github/scripts/test_cfg_titles.py
+index 7acab170..07bc7fe7 100644
+--- a/.github/scripts/test_cfg_titles.py
++++ b/.github/scripts/test_cfg_titles.py
+@@ -987,7 +987,7 @@ menusys = (ROOT / "src/ui/menusys.cpp").read_text(encoding="utf-8")
+ sort = menusys[menusys.index("static const char *submenuSortText("):menusys.index("\n}\n", menusys.index("static int submenuSortCompare("))]
+ assert "cfgTitleSortName(support, row->item.id, text)" in sort and "vcdDisplayNameForRow" not in sort
+ themes = (ROOT / "src/gfx/themeelems.cpp").read_text(encoding="utf-8")
+-assert "host::library().listDisplayName(list, ps->item.id, submenuItemGetText(&ps->item))" in themes
++assert "host::library().listDisplayName(list, row->item.id, submenuItemGetText(&row->item))" in themes
+ assert 'include/cfgtitle.h' not in themes
+ host = (ROOT / "src/app/host.cpp").read_text(encoding="utf-8")
+ assert "return cfgTitleDisplayName(itemList, id, text);" in host
+diff --git a/.github/scripts/test_font_size.py b/.github/scripts/test_font_size.py
+index 75aed4cc..d83dbe2f 100644
+--- a/.github/scripts/test_font_size.py
++++ b/.github/scripts/test_font_size.py
+@@ -101,7 +101,7 @@ int main(void)
+ ''')
+ 
+ run('font_layout', common + r'''
+-typedef struct { int displayedItems; } items_list_t;
++typedef struct { int displayedItems, crossbar; } items_list_t;
+ typedef struct theme_element { int height, type; void *extended; struct theme_element *next; } theme_element_t;
+ typedef struct { theme_element_t *first; } theme_elems_t;
+ typedef struct {
+@@ -138,7 +138,7 @@ int main(void)
+     for (int index = 0; index < FONT_SIZE_COUNT; index++) {
+         gFontSize = fntFontSizePercentFromIndex(index);
+         for (int height = 1; height <= 400; height++) {
+-            items_list_t items;
++            items_list_t items = {};
+             itemsListFit(&items, height);
+             assert(items.displayedItems >= 1);
+             if (height >= MENU_ITEM_HEIGHT) assert(items.displayedItems * MENU_ITEM_HEIGHT <= height);
+@@ -151,7 +151,7 @@ int main(void)
+         &layout.favsMainElems, &layout.favsInfoElems, &layout.vcdMainElems, &layout.vcdInfoElems,
+         &layout.favsVcdMainElems, &layout.favsVcdInfoElems, &layout.favsAppsMainElems, &layout.favsAppsInfoElems};
+     theme_element_t lists[12][2];
+-    items_list_t counts[12][2];
++    items_list_t counts[12][2] = {};
+     for (int i = 0; i < 12; i++) {
+         lists[i][0] = (theme_element_t){398, ELEM_TYPE_ITEMS_LIST, &counts[i][0], &lists[i][1]};
+         lists[i][1] = (theme_element_t){19, ELEM_TYPE_ITEMS_LIST, &counts[i][1], NULL};
+diff --git a/.github/scripts/test_igr_hdd_exit.py b/.github/scripts/test_igr_hdd_exit.py
+index 72be5bf7..f26ad044 100644
+--- a/.github/scripts/test_igr_hdd_exit.py
++++ b/.github/scripts/test_igr_hdd_exit.py
+@@ -79,7 +79,7 @@ def check_static_contracts():
+     )
+ 
+     assert "if (id < 0 || modret != 0)" in igrexit, "igrexit/loader.c execIrx must reject MODULE_NO_RESIDENT_END"
+-    assert "igrClassifyHddPath(gExitPath) != IGR_HDD_MODE_NONE" in system
++    assert "igrClassifyHddPath(exitPath) != IGR_HDD_MODE_NONE" in system
+     assert "config->igrExitEntry = igrExitEntry;" in system
+     assert "sbHddPathAlreadyWarned" in supportbase and "sbRememberWarnedHddPath" in supportbase
+     missing_block = base_yml[base_yml.index("label: IGR_HDD_DRIVERS_MISSING"):]
+diff --git a/.github/scripts/test_low_memory_words.py b/.github/scripts/test_low_memory_words.py
+index bdbfee6b..d547c1fb 100644
+--- a/.github/scripts/test_low_memory_words.py
++++ b/.github/scripts/test_low_memory_words.py
+@@ -88,7 +88,7 @@ static struct { const char *name; u8 *data; int *size; } all[] = {@TABLE@};
+ static u8 cdvdman_irx[ROOM], mcemu_irx[ROOM], ioprp[ROOM * 2];
+ static int size_cdvdman_irx, size_mcemu_irx, size_IOPRP_img, size_cdvdfsv_irx, size_eesync_irx;
+ static int gEnablePadEmu, gPadEmuSettings, gMMCEIGRSlot, gIgrMenu, gRATelemetry, gEnableDebug;
+-static char gExitPath[64];
++static char exitPath[64];
+ static u32 gSysUdpfsBdServerIp;
+ static int gSysOnlinePlay;
+ 
+@@ -320,7 +320,7 @@ int main(void)
+             rest[2] = step % 6 * 0x500;
+             rest[3] = step % 2 ? 0x7c0 : 0;
+             rest[5] = step / 2 % 2 ? 92224 : 111936; /* the smallest and the largest exit helper of the builds */
+-            strcpy(gExitPath, step % 8 < 4 ? "hdd0:__system:pfs:/launcher/RIPTOPL.ELF" : "Browser");
++            strcpy(exitPath, step % 8 < 4 ? "hdd0:__system:pfs:/launcher/RIPTOPL.ELF" : "Browser");
+ 
+             for (const char *disc : discs)
+                 run(disc, mode, true);
+diff --git a/include/crossbar.h b/include/crossbar.h
+new file mode 100644
+index 00000000..7a4e862b
+--- /dev/null
++++ b/include/crossbar.h
+@@ -0,0 +1,41 @@
++#ifndef __CROSSBAR_H
++#define __CROSSBAR_H
++
++// Crossbar motion for the list view: the selection stays at one point while the list glides past it, and the
++// page icons slide sideways. Plain arithmetic, no PS2 dependencies (tests/host/test_crossbar.cpp).
++
++typedef struct
++{
++    float focusY; // centre of the selected row
++    float aboveY; // centre of the first row above it, over the page icons
++    float pitch;  // distance between rows
++    float gap;    // extra room below the selected row
++    float bottom; // rows fade out before this line
++} xb_layout_t;
++
++typedef struct
++{
++    float y;     // centre of the row
++    float focus; // 0 = ordinary row, 1 = selected and at rest
++    float alpha; // 0..1
++} xb_row_t;
++
++typedef struct
++{
++    float offset;       // rows (or pages) still to glide; 0 = at rest
++    float enter;        // 0..1, how far a freshly shown list has come in
++    unsigned int clock; // last step, in microseconds
++    float since;        // seconds since the selection last changed
++} xb_glide_t;
++
++void xbReset(xb_glide_t *g, unsigned int now);
++// Advance to `now`. delta: how many rows the selection moved since the last step (+ = down / right).
++void xbStep(xb_glide_t *g, int delta, unsigned int now);
++int xbMoving(const xb_glide_t *g);
++// row: rows below the selection, whole number + glide offset.
++void xbRow(const xb_layout_t *l, float row, xb_row_t *out);
++// The selection's breathing light, 0..1.
++float xbPulse(float since);
++float xbSmooth(float t);
++
++#endif
+diff --git a/include/cuesupport.h b/include/cuesupport.h
+index 92efa9c2..25fe6816 100644
+--- a/include/cuesupport.h
++++ b/include/cuesupport.h
+@@ -168,6 +168,10 @@ int cueSaveGameSettings(const char *devPrefix, const char *name, config_set_t *c
+ // Best-effort: settings I/O never blocks launch, and a failed truncating write restores the original.
+ void cueApplySettings(const char *devPrefix, const char *name, config_set_t *configSet);
+ 
++// Ember's Exit Game comes back to this RiptOPL: "exit path" in EMBER/settings.txt, unless the user has set one or
++// IGR Path names another program. Best-effort, like the settings above.
++void cueApplyExitPath(const char *devPrefix);
++
+ // Does this game folder actually hold something Ember can mount -- a *.cue, *.bin or *.exe at its
+ // top level? Costs ONE directory read, so callers use it on the LAUNCH path only (before deinit,
+ // while a dialog can still be drawn) and never on the scan path, where it would be one directory
+diff --git a/include/fntsys.h b/include/fntsys.h
+index 3b5b73e6..42a37295 100644
+--- a/include/fntsys.h
++++ b/include/fntsys.h
+@@ -100,6 +100,10 @@ int fntWrapText(int id, const char *text, int innerW, char *out, int outSize);
+ 
+ /** Calculates the width of the given text string
+  * We can't use the height for alignment, as the horizontal center would depends of the contained text itself */
++/** Scale and move (in UI lines) the strings drawn from now on, for the crossbar's motion. GUI thread only.
++    fntSetMotion(1.0f, 0.0f) returns to ordinary text. */
++void fntSetMotion(float zoom, float shiftY);
++
+ int fntCalcDimensions(int id, const char *str);
+ 
+ #endif
+diff --git a/include/fontsystem.h b/include/fontsystem.h
+index 96f2314c..805bf125 100644
+--- a/include/fontsystem.h
++++ b/include/fontsystem.h
+@@ -90,6 +90,8 @@ public:
+         void *dataPtr;
+     } font_t;
+ 
++    void setMotion(float zoom, float shiftY);
++
+ private:
+     // Per-call glyph-run state shared by renderString and its helpers (RTL runs continue with it).
+     struct GlyphRun
+@@ -124,6 +126,8 @@ private:
+     GSCLUT clut_ = {};
+     font_t fonts_[FNT_MAX_COUNT] = {};
+     int fallbackFontId_ = FNT_ERROR, builtinFontId_ = FNT_ERROR;
++    // fntSetMotion: scale and vertical shift (display lines) of the text being drawn, and the point it scales about.
++    float zoom_ = 1.0f, shiftY_ = 0.0f, zoomX_ = 0.0f, zoomY_ = 0.0f;
+     // ONE LOCK FOR ALL FONT STATE (see the long note on lock() in fntsys.cpp).
+     s32 semaId_ = 0;
+ };
+diff --git a/include/oplint.h b/include/oplint.h
+index aea45327..19f0286b 100644
+--- a/include/oplint.h
++++ b/include/oplint.h
+@@ -29,6 +29,7 @@ void configReadNetwork(config_set_t *configNet); // network settings, shared wit
+ void normalizeMcPath(char *path, size_t size);   // "mc1:" / "mc1:X" -> "mc1:/" / "mc1:/X"
+ extern char gBootElfName[64];
+ extern char gBootLaunchDir[256];
++int bootDeviceIsAta(void);                       // the boot device is the internal drive's exFAT/FAT32 volume
+ extern const char *gBootHomeWhy; // why the boot home was chosen (diagnostics)
+ 
+ // opl.cpp, used by settingsio.cpp
+diff --git a/include/selfpath.h b/include/selfpath.h
+new file mode 100644
+index 00000000..4b40a829
+--- /dev/null
++++ b/include/selfpath.h
+@@ -0,0 +1,25 @@
++#ifndef __SELFPATH_H
++#define __SELFPATH_H
++
++// Where a game comes back to when IGR Path is blank: the ELF this copy of RiptOPL was started as.
++
++enum SELF_ON {
++    SELF_ON_OTHER = 0, // USB, MMCE, network...: the console cannot reach it after a reset without help
++    SELF_ON_ATA,       // the internal drive's exFAT/FAT32 volume
++};
++
++// Pure part. partition/directory: an APA launch path split by hddParseBootDirectory, or NULL. bootDir: the boot
++// folder, as launched or resolved ("ata:/APPS/X", "mass0:/APPS/X", "mc0:/APP_X"). 1 with the path in out; 0 when a reset cannot reach this ELF.
++int selfExitPathFrom(char *out, int size, const char *partition, const char *directory, const char *bootDir,
++                     const char *elfName, int on);
++// The same for Ember, which leaves with the drivers it runs on: only an ELF on the device Ember starts from.
++int selfEmberPathFrom(char *out, int size, const char *devPrefix, const char *launchDir, const char *bootDir,
++                      const char *elfName);
++// May "exit path" in Ember's settings.txt be set to `self`? Yes when it is absent, empty, or an older path to this
++// same ELF name (the SSD can be mass0: today and mass1: with a USB stick in). A path the user chose stays.
++int selfMayOwnEmberExit(const char *text, int len, const char *elfName);
++
++int selfExitPath(char *out, int size);                          // IGR Path when it is blank
++int selfEmberExitPath(char *out, int size, const char *devPrefix); // Ember's exit path
++
++#endif
+diff --git a/include/themeint.h b/include/themeint.h
+index 938208f1..1f3450c4 100644
+--- a/include/themeint.h
++++ b/include/themeint.h
+@@ -111,6 +111,7 @@ void endBasic(theme_element_t *elem);
+ theme_element_t *initBasic(const char *themePath, config_set_t *themeConfig, theme_t *theme, const char *name, int type, int x, int y, short aligned, int w, int h, short scaled, u64 color, int font);
+ void initBackground(const char *themePath, config_set_t *themeConfig, theme_t *theme, theme_element_t *elem, const char *name, const char *pattern, int count, const char *texture);
+ void drawMenuIcon(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem);
++void initMenuIconMotion(config_set_t *themeConfig, theme_element_t *elem, const char *name);
+ void drawMenuText(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem);
+ void drawBDMIndex(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem);
+ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem);
+diff --git a/include/themes.h b/include/themes.h
+index 12ff050b..035a19a8 100644
+--- a/include/themes.h
++++ b/include/themes.h
+@@ -1,6 +1,7 @@
+ #ifndef __THEMES_H
+ #define __THEMES_H
+ 
++#include "include/crossbar.h"
+ #include "include/textures.h"
+ #include "include/texcache.h"
+ #include "include/menusys.h"
+@@ -90,7 +91,8 @@ typedef struct
+ enum {
+     THM_HL_NONE = 0,
+     THM_HL_BAR,
+-    THM_HL_LINE
++    THM_HL_LINE,
++    THM_HL_GLOW // crossbar lists: the selection is larger, white and softly lit
+ };
+ 
+ typedef struct
+@@ -105,8 +107,27 @@ typedef struct
+     // Lists WITHOUT a decorator: drawItemsList reads the covers next to the selected one
+     // ahead for it, instead of loading them one highlight at a time (#296).
+     struct theme_element *coverElem;
++
++    // motion=crossbar: the selection stays at posY and the rows glide past it (include/crossbar.h).
++    int crossbar;
++    int focusFont, focusSize;
++    int iconSize, iconFocus; // row icon size: ordinary, selected
++    xb_layout_t layout;
++    xb_glide_t glide;
++    const struct menu_list *glideMenu; // the page and row last drawn, compared only, never followed
++    const struct submenu_list *glideRow;
+ } items_list_t;
+ 
++// MenuIcon with motion=crossbar: every page's icon in a row, the current one at posX/posY.
++typedef struct
++{
++    int step;       // distance between icons
++    float rest;     // size of the other pages' icons, relative to the current one
++    float labelPart; // bottom part of each icon picture that holds its name, shown for the current page only
++    xb_glide_t glide;
++    const struct menu_list *glideMenu;
++} crossbar_menu_t;
++
+ // Forward declaration: an element carries a back-pointer to the family it was parsed into (see
+ // theme_element_t::family), and theme_elems_t itself is defined below, after the element.
+ struct theme_elems;
+diff --git a/lng/tmpl/_base.yml b/lng/tmpl/_base.yml
+index b549ff58..cebe52f4 100644
+--- a/lng/tmpl/_base.yml
++++ b/lng/tmpl/_base.yml
+@@ -305,7 +305,7 @@ gui_strings:
+ - label: BDM_PREFIX
+   string: BDM Prefix Path
+ - label: HINT_EXITPATH
+-  string: "Boots a custom ELF after an IGR. Use mc0:/mc1:, FAT32 USB (mass:/), internal APA HDD (hdd0:<partition>:pfs:/...), or internal exFAT HDD (ata0:/...). For USB, RiptOPL offers to add the drivers to SYS-CONF. MMCE can't be reached after reset; chain through an MC loader like PS2BBL."
++  string: "Leave blank to come back to this RiptOPL after a game, or type Browser for the PS2 browser. For another program, use mc0:/mc1:, FAT32 USB (mass:/), internal APA HDD (hdd0:<partition>:pfs:/...), or internal exFAT HDD (ata0:/...). For USB, RiptOPL offers to add the drivers to SYS-CONF. MMCE can't be reached after reset; chain through an MC loader like PS2BBL."
+ - label: HINT_SPINDOWN
+   string: Value in minute(s), 0 to disable spin down.
+ - label: HDD_SPINDOWN
+diff --git a/ps2.yaml b/ps2.yaml
+index c58c8220..9fc782d7 100644
+--- a/ps2.yaml
++++ b/ps2.yaml
+@@ -659,7 +659,7 @@ targets:
+   # ---- main loader ----
+   - name: riptopl
+     type: ee
+-    sources: [src/platform/diaglog.cpp, src/ui/menuwatch.cpp, src/core/pad.cpp, src/core/xparam.cpp, src/gfx/fntsys.cpp, src/gfx/textshape.cpp, src/core/diagsave.cpp, src/ui/drivestatus.cpp, src/core/filemgr.cpp, src/ui/guifilemgr.cpp, src/gfx/renderman.cpp, src/gfx/texmanager.cpp, src/ui/menusys.cpp, src/core/OSDHistory.cpp, src/platform/system.cpp, src/platform/sysvmc.cpp, src/platform/sysneutrino.cpp, src/platform/drivefile.cpp, src/platform/sysdisc.cpp, src/platform/elfldr_noreset.cpp, src/platform/igrhdd.cpp, src/core/lang.cpp, src/core/lang_internal.c, src/core/config.cpp, src/platform/hdd.cpp, src/ui/dialogs.cpp, src/sources/favsupport.cpp, src/sources/gamemanage.cpp, src/ui/dia.cpp, src/ui/diaeditors.cpp, src/ui/diaitems.cpp, src/platform/ioman.cpp, src/gfx/texcache.cpp, src/gfx/artload.cpp, src/gfx/artqueue.cpp, src/gfx/artworker.cpp, src/gfx/themes.cpp, src/gfx/themeviews.cpp, src/gfx/themeelems.cpp, src/gfx/coverflow.cpp, src/gfx/psbbnflow.cpp, src/gfx/grid.cpp, src/gfx/coverglide.cpp, src/gfx/saveicon.cpp, src/sources/supportbase.cpp, src/sources/bdmsupport.cpp, src/sources/bdmlaunch.cpp, src/sources/retroplore.cpp, src/sources/bdmdevices.cpp, src/sources/bdmboot.cpp, src/sources/netsupport.cpp, src/sources/ethsupport.cpp, src/sources/nettime.cpp, src/sources/clocksync.cpp, src/platform/httpcatalog.cpp, src/sources/httpsupport.cpp, src/sources/gamesource.cpp, src/sources/udpfssupport.cpp, src/sources/hddsupport.cpp, src/sources/vmcrebuild.cpp, src/platform/zso.c, src/platform/lz4.c, src/platform/launchdiag.cpp, src/sources/appsupport.cpp, src/sources/mmcesupport.cpp, src/gfx/artindex.cpp, src/sources/vcdsupport.cpp, src/sources/cuesupport.cpp, src/ui/libview.cpp, src/ui/cfgtitle.cpp, src/sources/retrogem.cpp, src/sources/folderbrowse.cpp, src/ui/gui.cpp, src/ui/guilaunch.cpp, src/ui/guisettings.cpp, src/ui/settingsnav.cpp, src/ui/guiqueue.cpp, src/ui/guiboot.cpp, src/ui/guinotify.cpp, src/ui/guiscreens.cpp, src/ui/guiframe.cpp, src/ui/guioverlay.cpp, src/ui/guisplash.cpp, src/ui/guimodal.cpp, src/ui/guiwait.cpp, src/ui/guigameid.cpp, src/gfx/plasma.cpp, src/gfx/ambient.cpp, src/gfx/uidraw.cpp, src/ui/guigame.cpp, src/core/vmc_groups.cpp, src/core/vmcsaves.cpp, src/gfx/textures.cpp, src/platform/new.cpp, src/app/opl.cpp, src/ui/menuitems.cpp, src/sources/appscan.cpp, src/app/settingsio.cpp, src/app/lwnbdctl.cpp, src/app/autolaunch.cpp, src/core/settings.cpp, src/core/riptlite.cpp, src/app/host.cpp, src/gfx/atlas.cpp, src/platform/nbns.cpp, src/platform/httpclient.cpp, src/core/gsm.cpp, src/core/cheatman.cpp, src/core/pnach.cpp, src/sources/pnachload.cpp, src/core/cheatconfig.cpp, src/core/sound.cpp, src/core/sfx.cpp, src/core/bgm.cpp, src/platform/ps2cnf.cpp, src/platform/tar.cpp, src/platform/ioprp.cpp, src/platform/util.cpp, modules/network/ps2ips/ps2ipc.c, "asm/*.c"]
++    sources: [src/platform/diaglog.cpp, src/ui/menuwatch.cpp, src/core/pad.cpp, src/core/xparam.cpp, src/gfx/fntsys.cpp, src/gfx/textshape.cpp, src/core/diagsave.cpp, src/ui/drivestatus.cpp, src/core/filemgr.cpp, src/ui/guifilemgr.cpp, src/gfx/renderman.cpp, src/gfx/texmanager.cpp, src/ui/menusys.cpp, src/core/OSDHistory.cpp, src/platform/system.cpp, src/platform/sysvmc.cpp, src/platform/sysneutrino.cpp, src/platform/drivefile.cpp, src/platform/sysdisc.cpp, src/platform/elfldr_noreset.cpp, src/platform/igrhdd.cpp, src/platform/selfpath.cpp, src/core/lang.cpp, src/core/lang_internal.c, src/core/config.cpp, src/platform/hdd.cpp, src/ui/dialogs.cpp, src/sources/favsupport.cpp, src/sources/gamemanage.cpp, src/ui/dia.cpp, src/ui/diaeditors.cpp, src/ui/diaitems.cpp, src/platform/ioman.cpp, src/gfx/texcache.cpp, src/gfx/artload.cpp, src/gfx/artqueue.cpp, src/gfx/artworker.cpp, src/gfx/themes.cpp, src/gfx/themeviews.cpp, src/gfx/themeelems.cpp, src/gfx/coverflow.cpp, src/gfx/psbbnflow.cpp, src/gfx/grid.cpp, src/gfx/coverglide.cpp, src/gfx/crossbar.cpp, src/gfx/saveicon.cpp, src/sources/supportbase.cpp, src/sources/bdmsupport.cpp, src/sources/bdmlaunch.cpp, src/sources/retroplore.cpp, src/sources/bdmdevices.cpp, src/sources/bdmboot.cpp, src/sources/netsupport.cpp, src/sources/ethsupport.cpp, src/sources/nettime.cpp, src/sources/clocksync.cpp, src/platform/httpcatalog.cpp, src/sources/httpsupport.cpp, src/sources/gamesource.cpp, src/sources/udpfssupport.cpp, src/sources/hddsupport.cpp, src/sources/vmcrebuild.cpp, src/platform/zso.c, src/platform/lz4.c, src/platform/launchdiag.cpp, src/sources/appsupport.cpp, src/sources/mmcesupport.cpp, src/gfx/artindex.cpp, src/sources/vcdsupport.cpp, src/sources/cuesupport.cpp, src/ui/libview.cpp, src/ui/cfgtitle.cpp, src/sources/retrogem.cpp, src/sources/folderbrowse.cpp, src/ui/gui.cpp, src/ui/guilaunch.cpp, src/ui/guisettings.cpp, src/ui/settingsnav.cpp, src/ui/guiqueue.cpp, src/ui/guiboot.cpp, src/ui/guinotify.cpp, src/ui/guiscreens.cpp, src/ui/guiframe.cpp, src/ui/guioverlay.cpp, src/ui/guisplash.cpp, src/ui/guimodal.cpp, src/ui/guiwait.cpp, src/ui/guigameid.cpp, src/gfx/plasma.cpp, src/gfx/ambient.cpp, src/gfx/uidraw.cpp, src/ui/guigame.cpp, src/core/vmc_groups.cpp, src/core/vmcsaves.cpp, src/gfx/textures.cpp, src/platform/new.cpp, src/app/opl.cpp, src/ui/menuitems.cpp, src/sources/appscan.cpp, src/app/settingsio.cpp, src/app/lwnbdctl.cpp, src/app/autolaunch.cpp, src/core/settings.cpp, src/core/riptlite.cpp, src/app/host.cpp, src/gfx/atlas.cpp, src/platform/nbns.cpp, src/platform/httpclient.cpp, src/core/gsm.cpp, src/core/cheatman.cpp, src/core/pnach.cpp, src/sources/pnachload.cpp, src/core/cheatconfig.cpp, src/core/sound.cpp, src/core/sfx.cpp, src/core/bgm.cpp, src/platform/ps2cnf.cpp, src/platform/tar.cpp, src/platform/ioprp.cpp, src/platform/util.cpp, modules/network/ps2ips/ps2ipc.c, "asm/*.c"]
+     include_dirs: [., asm, include, modules/iopcore/common, modules/network/common, modules/hdd/common, modules/ds34bt/ee, modules/ds34usb/ee]
+     headers: [kernel, cdvd, filexio, mc, poweroff, patches, vux, ps2ips, ps2ip, pad, netman, gskit, dmakit, freetype, z, audio, audsrv-compat, ogg, vorbis, debug]
+     defines: [GSM_1080P, PADEMU, IGR_MENU]
+diff --git a/src/app/settingsio.cpp b/src/app/settingsio.cpp
+index e8cda57d..3f733429 100644
+--- a/src/app/settingsio.cpp
++++ b/src/app/settingsio.cpp
+@@ -742,6 +742,11 @@ static int bootPathIsConcreteMass(const char *path)
+     return *p == ':';
+ }
+ 
++int bootDeviceIsAta(void)
++{
++    return gBootDirBdmType == BDM_TYPE_ATA;
++}
++
+ static int bootHomeIsKnownBdm(void)
+ {
+     // A resolved BDM driver or a literal massN: token is a concrete local owner. The latter can
+diff --git a/src/gfx/crossbar.cpp b/src/gfx/crossbar.cpp
+new file mode 100644
+index 00000000..b0043d2e
+--- /dev/null
++++ b/src/gfx/crossbar.cpp
+@@ -0,0 +1,78 @@
++/*
++ Crossbar motion for the list view. See include/crossbar.h.
++ Licenced under Academic Free License version 3.0
++ */
++
++#include "include/crossbar.h"
++
++#include <math.h>
++
++#define XB_RATE       15.0f // glide speed: about 90% of a step in 0.15 s
++#define XB_SNAP       0.004f
++#define XB_MAX_OFFSET 2.5f  // holding a direction never leaves the list further behind than this
++#define XB_MAX_DT     0.05f // a stalled frame (disc or network wait) must not make the glide jump
++#define XB_ENTER_TIME 0.20f
++#define XB_PULSE_TIME 2.4f
++
++static float clampf(float v, float lo, float hi)
++{
++    return v < lo ? lo : (v > hi ? hi : v);
++}
++
++float xbSmooth(float t)
++{
++    t = clampf(t, 0.0f, 1.0f);
++    return t * t * (3.0f - 2.0f * t);
++}
++
++void xbReset(xb_glide_t *g, unsigned int now)
++{
++    g->offset = 0.0f;
++    g->enter = 0.0f;
++    g->since = 0.0f;
++    g->clock = now;
++}
++
++void xbStep(xb_glide_t *g, int delta, unsigned int now)
++{
++    float dt = clampf((float)(now - g->clock) * 1e-6f, 0.0f, XB_MAX_DT); // unsigned: right across a clock wrap
++    g->clock = now;
++    if (delta != 0) {
++        g->offset = clampf(g->offset + (float)delta, -XB_MAX_OFFSET, XB_MAX_OFFSET);
++        g->since = 0.0f;
++    } else
++        g->since += dt;
++    g->offset *= expf(-XB_RATE * dt);
++    if (fabsf(g->offset) < XB_SNAP)
++        g->offset = 0.0f;
++    g->enter = clampf(g->enter + dt / XB_ENTER_TIME, 0.0f, 1.0f);
++}
++
++int xbMoving(const xb_glide_t *g)
++{
++    return g->offset != 0.0f;
++}
++
++void xbRow(const xb_layout_t *l, float row, xb_row_t *out)
++{
++    const float dist = fabsf(row);
++    out->focus = dist < 1.0f ? xbSmooth(1.0f - dist) : 0.0f;
++    out->alpha = 0.76f + 0.24f * out->focus;
++    if (row >= 0.0f) {
++        out->y = l->focusY + l->pitch * row + l->gap * (row < 1.0f ? row : 1.0f);
++        out->alpha *= clampf((l->bottom - out->y) / l->pitch, 0.0f, 1.0f);
++    } else if (row > -1.0f) {
++        // On its way over the page icons: it fades as it passes behind them.
++        const float t = xbSmooth(-row);
++        out->y = l->focusY + (l->aboveY - l->focusY) * t;
++        out->alpha *= 1.0f - 0.92f * sinf(3.14159265f * t);
++    } else {
++        out->y = l->aboveY + (row + 1.0f) * l->pitch;
++        out->alpha *= clampf(row + 2.4f, 0.0f, 1.0f);
++    }
++}
++
++float xbPulse(float since)
++{
++    return 0.5f - 0.5f * cosf(2.0f * 3.14159265f * since / XB_PULSE_TIME);
++}
+diff --git a/src/gfx/fntsys.cpp b/src/gfx/fntsys.cpp
+index c9ed6255..ed1198b4 100644
+--- a/src/gfx/fntsys.cpp
++++ b/src/gfx/fntsys.cpp
+@@ -701,6 +701,14 @@ void FontSystem::updateAspectRatioLocked(void)
+     }
+ }
+ 
++void FontSystem::setMotion(float zoom, float shiftY)
++{
++    int w, h;
++    rmGetScreenExtents(&w, &h);
++    zoom_ = zoom;
++    shiftY_ = h > 0 ? shiftY * (float)rmScaleY(h) / (float)h : 0.0f; // UI lines to display lines, fraction kept
++}
++
+ void FontSystem::renderGlyph(GlyphRun &run, fnt_glyph_cache_entry_t *glyph, int pen_x, int pen_y)
+ {
+     // only if glyph has atlas placement
+@@ -726,6 +734,24 @@ void FontSystem::renderGlyph(GlyphRun &run, fnt_glyph_cache_entry_t *glyph, int
+ 
+         run.quad.txt = glyph->atlas->texture();
+ 
++        if (zoom_ != 1.0f || shiftY_ != 0.0f) {
++            // Crossbar motion: scaled about the string's left edge and centre line. Smoothed, and sampled half a
++            // texel inside the glyph: the atlas packs glyphs edge to edge.
++            run.quad.ul.x = zoomX_ + (run.quad.ul.x - zoomX_) * zoom_;
++            run.quad.br.x = zoomX_ + (run.quad.br.x - zoomX_) * zoom_;
++            run.quad.ul.y = zoomY_ + (run.quad.ul.y - zoomY_) * zoom_ + shiftY_;
++            run.quad.br.y = zoomY_ + (run.quad.br.y - zoomY_) * zoom_ + shiftY_;
++            run.quad.ul.u += 0.5f;
++            run.quad.ul.v += 0.5f;
++            run.quad.br.u -= 0.5f;
++            run.quad.br.v -= 0.5f;
++            const auto filter = run.quad.txt->Filter;
++            run.quad.txt->Filter = GS_FILTER_LINEAR;
++            rmDrawQuad(&run.quad);
++            run.quad.txt->Filter = filter;
++            return;
++        }
++
+         rmDrawQuad(&run.quad);
+     }
+ }
+@@ -788,6 +814,9 @@ int FontSystem::renderString(int id, int x, int y, short aligned, size_t width,
+         }
+     }
+ 
++    zoomX_ = x; // where a scaled string stays put (fntSetMotion)
++    zoomY_ = y;
++
+     int fontSize = fntScaleFontSize(fonts_[id].fontSize);
+     if (aligned & ALIGN_VCENTER) {
+         y += rmScaleY(fontSize - 4) >> 1;
+@@ -1375,6 +1404,11 @@ int fntRenderString(int id, int x, int y, short aligned, size_t width, size_t he
+     return gFonts.renderString(id, x, y, aligned, width, height, string, colour);
+ }
+ 
++void fntSetMotion(float zoom, float shiftY)
++{
++    gFonts.setMotion(zoom, shiftY);
++}
++
+ int fntCalcDimensions(int id, const char *str)
+ {
+     return gFonts.calcDimensions(id, str);
+diff --git a/src/gfx/themeelems.cpp b/src/gfx/themeelems.cpp
+index bad460f2..61e3cc9a 100644
+--- a/src/gfx/themeelems.cpp
++++ b/src/gfx/themeelems.cpp
+@@ -2674,6 +2674,291 @@ void thmReadAhead(struct menu_list *menu, struct submenu_list *first, struct sub
+     }
+ }
+ 
++// The text of a list row as shown: the display name, a folder's trailing slash, the optional console label.
++static const char *listRowText(item_list_t *list, submenu_list_t *row, char *buf, size_t size)
++{
++    const char *dispText = row->item.isFolder ? submenuItemGetText(&row->item) :
++                                               host::library().listDisplayName(list, row->item.id, submenuItemGetText(&row->item));
++    if (row->item.isFolder) {
++        snprintf(buf, size, "%s/", dispText);
++        dispText = buf;
++    } else if (gGameTypeLabels && list->mode != APP_MODE) {
++        // Optional presentation-only console labels for mixed/Favourites/device game lists.
++        // Do not mutate the stored name (rename/favourite identity depends on it), and never
++        // label Apps/PS1ELF rows: those are executables, not PS1/PS2 disc-library entries.
++        int rowView = libListRowView(list, row->item.id);
++        if (rowView == LIB_VIEW_PS1) {
++            snprintf(buf, size, "[PS1] %s", dispText);
++            dispText = buf;
++        } else if (rowView == LIB_VIEW_ISO) {
++            snprintf(buf, size, "[PS2] %s", dispText);
++            dispText = buf;
++        }
++    }
++    return dispText;
++}
++
++// ---- motion=crossbar -------------------------------------------------------------------------------------------
++static int gCrossbarDir = 1; // the way the page icons last went, so the list comes in from that side
++
++static u64 xbColor(u64 from, u64 to, float t, float alpha)
++{
++    u64 out = 0;
++    for (int shift = 0; shift < 24; shift += 8) {
++        const float a = (float)((from >> shift) & 0xff), b = (float)((to >> shift) & 0xff);
++        out |= (u64)(int)(a + (b - a) * t + 0.5f) << shift;
++    }
++    const float a = alpha < 0.0f ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
++    return out | ((u64)(int)(a * 128.0f + 0.5f) << 24);
++}
++
++// A soft round light, brightest in the middle. rx, ry in UI units.
++static void xbDrawLight(float cx, float cy, float rx, float ry, float alpha)
++{
++    static const float ring[4] = {0.0f, 0.34f, 0.66f, 1.0f}, level[4] = {1.0f, 0.52f, 0.15f, 0.0f};
++    enum { SEGMENTS = 20 };
++    static float unit[SEGMENTS + 1][2];
++    if (unit[0][0] == 0.0f)
++        for (int i = 0; i <= SEGMENTS; i++) {
++            unit[i][0] = cosf(6.2831853f * i / SEGMENTS);
++            unit[i][1] = sinf(6.2831853f * i / SEGMENTS);
++        }
++    if (alpha <= 0.004f)
++        return;
++    const u64 white = GS_SETREG_RGBA(0x80, 0x80, 0x80, 0x80);
++    for (int r = 0; r < 3; r++) {
++        float xy[SEGMENTS * 12];
++        u64 col[SEGMENTS * 6];
++        const u64 in = xbColor(white, white, 0.0f, alpha * level[r]) | 0xffffff, out = xbColor(white, white, 0.0f, alpha * level[r + 1]) | 0xffffff;
++        int n = 0;
++        for (int i = 0; i < SEGMENTS; i++) {
++            const float *a = unit[i], *b = unit[i + 1];
++            const float p[4][2] = {{cx + a[0] * rx * ring[r], cy + a[1] * ry * ring[r]}, {cx + b[0] * rx * ring[r], cy + b[1] * ry * ring[r]},
++                                   {cx + a[0] * rx * ring[r + 1], cy + a[1] * ry * ring[r + 1]}, {cx + b[0] * rx * ring[r + 1], cy + b[1] * ry * ring[r + 1]}};
++            static const int corner[6] = {0, 2, 3, 0, 3, 1};
++            for (int c : corner) {
++                xy[n * 2] = p[c][0];
++                xy[n * 2 + 1] = p[c][1];
++                col[n++] = c < 2 ? in : out;
++            }
++        }
++        rmDrawBlendedTriangles(NULL, n / 3, xy, NULL, col);
++    }
++}
++
++// A picture centred on x/y at a fraction of a pixel, from texture lines v0 to v1.
++static void xbDrawPicture(GSTEXTURE *tex, float cx, float cy, float w, float h, float v0, float v1, u64 color)
++{
++    if (tex == NULL || tex->Mem == NULL || w < 1.0f || h < 1.0f)
++        return;
++    const float x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2, u1 = (float)tex->Width - 0.5f;
++    const float xy[12] = {x0, y0, x1, y0, x0, y1, x1, y0, x1, y1, x0, y1};
++    const float uv[12] = {0.5f, v0, u1, v0, 0.5f, v1, u1, v0, u1, v1, 0.5f, v1};
++    const u64 col[6] = {color, color, color, color, color, color};
++    rmDrawBlendedTriangles(tex, 2, xy, uv, col);
++}
++
++// How many rows the selection moved since `last` was drawn. Looks a screenful either way; further (a page jump, a
++// letter jump, a wrap, a rebuilt list) shows as one long glide or none. `last` is only compared, never read.
++static int xbRowDelta(const submenu_list_t *now, const submenu_list_t *last)
++{
++    const submenu_list_t *up = now, *down = now;
++    if (last == NULL || last == now)
++        return 0;
++    for (int i = 1; i <= 24; i++) {
++        up = up != NULL ? up->prev : NULL;
++        down = down != NULL ? down->next : NULL;
++        if (up == last)
++            return i;
++        if (down == last)
++            return -i;
++    }
++    return 0;
++}
++
++static void drawCrossbarRow(item_list_t *list, submenu_list_t *row, theme_element_t *elem, items_list_t *il, image_cache_t *icons, const xb_row_t *at, int selected, float pulse, int rank)
++{
++    const float enter = xbSmooth(il->glide.enter), alpha = at->alpha * enter;
++    if (alpha < 0.02f)
++        return;
++    const float slide = (float)gCrossbarDir * 26.0f * (1.0f - enter);
++    const float x = (float)elem->posX + slide;
++    const u64 rest = elem->color, lit = (gSelStyle & SEL_STYLE_COLOR) ? gTheme->selTextColor : elem->color;
++    const int glow = il->highlight == THM_HL_GLOW && (gSelStyle & SEL_STYLE_HIGHLIGHT) && selected;
++
++    if (glow)
++        xbDrawLight(x, at->y, (float)rmWideScale(il->iconFocus) * 1.05f, (float)il->iconFocus * 1.05f, at->focus * enter * (0.20f + 0.16f * pulse));
++
++    GSTEXTURE *tex = icons != NULL && !row->item.isFolder ? getGameImageTextureEx(icons, list, &row->item, rank) : NULL;
++    if ((tex == NULL || tex->Mem == NULL) && il->decoratorImage != NULL && il->decoratorImage->defaultTexture != NULL)
++        tex = &il->decoratorImage->defaultTexture->source;
++    const float size = (float)il->iconSize + (float)(il->iconFocus - il->iconSize) * at->focus;
++    const float grey = 0.72f + 0.28f * at->focus;
++    const u64 c = (u64)(int)(grey * 128.0f);
++    if (tex != NULL && tex->Mem != NULL)
++        xbDrawPicture(tex, x, at->y, size * (float)rmWideScale(1024) / 1024.0f, size, 0.5f, (float)tex->Height - 0.5f, c | c << 8 | c << 16 | (u64)(int)(alpha * 128.0f) << 24);
++
++    // The text starts beside the larger icon in every row, as the titles of the rows share one edge.
++    char buf[256];
++    const char *text = listRowText(list, row, buf, sizeof(buf));
++    const int textX = (int)(x + 0.5f) + rmWideScale(il->iconFocus) / 2 + 10;
++    const int room = elem->width - (textX - elem->posX) - (int)slide;
++    const int y = (int)floorf(at->y);
++    const float part = at->y - (float)y;
++    const u64 color = xbColor(rest, lit, at->focus, alpha);
++    const float small = (float)fntScaleFontSize(FNTSYS_DEFAULT_SIZE), large = (float)il->focusSize;
++    if (at->focus <= 0.0f || il->focusFont == elem->font) {
++        fntSetMotion(1.0f, part);
++        fntRenderStringFit(elem->font, textX, y, ALIGN_VCENTER, room, text, color, 0);
++    } else {
++        const float zoom = at->focus >= 1.0f ? 1.0f : (small + ((float)fntScaleFontSize((int)large) - small) * at->focus) / (float)fntScaleFontSize((int)large);
++        const int still = at->focus >= 1.0f && il->glide.since > 0.6f; // a long title starts to scroll once it has come to rest
++        if (glow) { // light around the letters: the same text, faint, a little off in each direction
++            static const signed char around[8][2] = {{-2, 0}, {2, 0}, {0, -2}, {0, 2}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
++            const u64 halo = xbColor(lit, lit, 0.0f, enter * at->focus * (0.05f + 0.13f * pulse));
++            for (const signed char *d : around) {
++                fntSetMotion(zoom, part + (float)d[1]);
++                fntRenderStringFit(il->focusFont, textX + d[0], y, ALIGN_VCENTER, room, text, halo, still);
++            }
++        }
++        fntSetMotion(zoom, zoom == 1.0f && part < 0.02f ? 0.0f : part);
++        fntRenderStringFit(il->focusFont, textX, y, ALIGN_VCENTER, room, text, color, still);
++    }
++    fntSetMotion(1.0f, 0.0f);
++
++    if (gFAVStartMode && row->item.favourited) {
++        const float star = size * 0.42f;
++        xbDrawPicture(thmGetTexture(FAV_MARK), x + (float)rmWideScale((int)size) * 0.42f, at->y - size * 0.36f, star * (float)rmWideScale(1024) / 1024.0f, star, 0.5f,
++                      thmGetTexture(FAV_MARK) != NULL ? (float)thmGetTexture(FAV_MARK)->Height - 0.5f : 1.0f, 0x808080 | (u64)(int)(alpha * 128.0f) << 24);
++    }
++}
++
++static void drawCrossbarList(struct menu_list *menu, struct submenu_list *item, theme_element_t *elem)
++{
++    items_list_t *il = (items_list_t *)elem->extended;
++    item_list_t *list = static_cast<item_list_t *>(menu->item->userdata);
++    const unsigned int now = (unsigned int)clock();
++    image_cache_t *icons = il->decoratorImage != NULL && !isHiddenArtworkCache(il->decoratorImage->cache) ? il->decoratorImage->cache : NULL;
++
++    // Another page, or back from another screen: the list comes in from the side instead of gliding.
++    if (il->glideMenu != menu || now - il->glide.clock > 400000u)
++        xbReset(&il->glide, now);
++    xbStep(&il->glide, il->glideMenu == menu ? xbRowDelta(item, il->glideRow) : 0, now);
++    il->glideMenu = menu;
++    il->glideRow = item;
++
++    const float pulse = xbPulse(il->glide.since);
++    submenu_list_t *first = item, *last = item;
++    xb_row_t at;
++    int n;
++    submenu_list_t *row;
++    // The selected row's icon is asked for first, so that it has a slot when the others take the last ones.
++    if (icons != NULL && !item->item.isFolder)
++        getGameImageTextureEx(icons, list, &item->item, ART_RANK_SELECTED);
++    for (n = -1, row = item->prev; row != NULL; row = row->prev, n--) {
++        xbRow(&il->layout, (float)n + il->glide.offset, &at);
++        if ((float)n + il->glide.offset < -2.5f)
++            break;
++        drawCrossbarRow(list, row, elem, il, icons, &at, 0, pulse, ART_RANK_VISIBLE - n);
++        first = row;
++    }
++    for (n = 1, row = item->next; row != NULL; row = row->next, n++) {
++        xbRow(&il->layout, (float)n + il->glide.offset, &at);
++        if (at.y >= il->layout.bottom)
++            break;
++        drawCrossbarRow(list, row, elem, il, icons, &at, 0, pulse, ART_RANK_VISIBLE + n);
++        last = row;
++    }
++    xbRow(&il->layout, il->glide.offset, &at);
++    drawCrossbarRow(list, item, elem, il, icons, &at, 1, pulse, ART_RANK_SELECTED);
++
++    if (icons != NULL)
++        thmReadAhead(menu, first, last, il->displayedItems, false, elem, icons);
++    else if (il->coverElem != NULL && il->coverElem->drawElem == &drawGameImage)
++        thmReadAhead(menu, item, item, 1, false, il->coverElem);
++}
++
++static GSTEXTURE *crossbarPageIcon(const menu_item_t *page)
++{
++    // The All Games page is no one device: it borrows the games picture.
++    const item_list_t *support = static_cast<const item_list_t *>(page->userdata);
++    return thmGetTexture(gAllGames && support != NULL && support->mode == FAV_MODE ? HDD_BD_ICON : page->icon_id);
++}
++
++static void drawCrossbarMenu(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem)
++{
++    crossbar_menu_t *bar = (crossbar_menu_t *)elem->extended;
++    const unsigned int now = (unsigned int)clock();
++    int delta = 0, n = 0;
++    if (thmElemSkipsDevice(elem, menu->item->icon_id))
++        return;
++    if (bar->glideMenu != NULL && bar->glideMenu != menu && now - bar->glide.clock <= 400000u) {
++        for (struct menu_list *m = findMenuStep(menu, 0); m != NULL && delta == 0; m = findMenuStep(m, 0))
++            if (n++, m == bar->glideMenu)
++                delta = n;
++        n = 0;
++        for (struct menu_list *m = findMenuStep(menu, 1); m != NULL && delta == 0; m = findMenuStep(m, 1))
++            if (n++, m == bar->glideMenu)
++                delta = -n;
++        if (delta != 0)
++            gCrossbarDir = delta > 0 ? 1 : -1;
++    }
++    xbStep(&bar->glide, delta, now);
++    bar->glideMenu = menu;
++
++    auto drawPage = [&](struct menu_list *m, int place) {
++        GSTEXTURE *tex = crossbarPageIcon(m->item);
++        if (tex == NULL || tex->Mem == NULL)
++            return;
++        const float at = (float)place + bar->glide.offset, dist = fabsf(at);
++        const float focus = dist < 1.0f ? xbSmooth(1.0f - dist) : 0.0f;
++        const float size = bar->rest + (1.0f - bar->rest) * focus;
++        const float alpha = focus + (1.0f - focus) * (dist <= 1.0f ? 0.70f : (dist < 5.0f ? 0.70f - 0.14f * (dist - 1.0f) : 0.0f));
++        const float cx = (float)elem->posX + at * (float)rmWideScale(bar->step), aspect = (float)rmWideScale(1024) / 1024.0f;
++        const float iconH = (float)elem->height * (1.0f - bar->labelPart), split = (float)tex->Height * (1.0f - bar->labelPart);
++        if (alpha <= 0.0f || cx < -40.0f || cx > (float)gThmScreenWidth + 40.0f)
++            return;
++        if (focus > 0.0f)
++            xbDrawLight(cx, (float)elem->posY, (float)elem->width * 0.62f * aspect, iconH * 0.62f, 0.26f * focus);
++        xbDrawPicture(tex, cx, (float)elem->posY, (float)elem->width * size * aspect, iconH * size, 0.5f, split - 0.5f, 0x808080 | (u64)(int)(alpha * 128.0f) << 24);
++        if (bar->labelPart > 0.0f && focus > 0.3f) { // the page's name, under the current icon only
++            const float labelH = (float)elem->height * bar->labelPart;
++            xbDrawPicture(tex, cx, (float)elem->posY + iconH / 2 + labelH / 2, (float)elem->width * aspect, labelH, split + 0.5f, (float)tex->Height - 0.5f,
++                          0x808080 | (u64)(int)((focus - 0.3f) / 0.7f * 128.0f) << 24);
++        }
++    };
++    n = -1;
++    for (struct menu_list *m = findMenuStep(menu, 0); m != NULL && n > -8; m = findMenuStep(m, 0))
++        drawPage(m, n--);
++    n = 1;
++    for (struct menu_list *m = findMenuStep(menu, 1); m != NULL && n < 8; m = findMenuStep(m, 1))
++        drawPage(m, n++);
++    drawPage(menu, 0);
++}
++
++// MenuIcon keys: motion=crossbar, step=98 (icon distance), rest=62 (size of the others, percent), label_part=25
++// (percent of each picture, at its bottom, that holds the page's name).
++void initMenuIconMotion(config_set_t *themeConfig, theme_element_t *elem, const char *name)
++{
++    char prop[64];
++    const char *motion = NULL;
++    int v;
++    snprintf(prop, sizeof(prop), "%s_motion", name);
++    if (!configGetStr(themeConfig, prop, &motion) || motion == NULL || strcasecmp(motion, "crossbar") || elem->width <= 0 || elem->height <= 0)
++        return;
++    crossbar_menu_t *bar = (crossbar_menu_t *)calloc(1, sizeof(crossbar_menu_t));
++    if (bar == NULL)
++        return;
++    snprintf(prop, sizeof(prop), "%s_step", name);
++    bar->step = configGetInt(themeConfig, prop, &v) && v >= 20 && v <= 400 ? v : 98;
++    snprintf(prop, sizeof(prop), "%s_rest", name);
++    bar->rest = configGetInt(themeConfig, prop, &v) && v >= 10 && v <= 100 ? v / 100.0f : 0.62f;
++    snprintf(prop, sizeof(prop), "%s_label_part", name);
++    bar->labelPart = configGetInt(themeConfig, prop, &v) && v >= 0 && v <= 60 ? v / 100.0f : 0.0f;
++    elem->extended = bar;
++    elem->drawElem = &drawCrossbarMenu;
++}
++
+ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem)
+ {
+     // devices= filter: the nav pointer (gTheme->itemsList) is resolved with the SAME matching rules
+@@ -2685,6 +2970,11 @@ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set
+         items_list_t *itemsList = (items_list_t *)elem->extended;
+         item_list_t *list = static_cast<item_list_t *>(menu->item->userdata);
+ 
++        if (itemsList->crossbar && !itemsList->hidden) {
++            drawCrossbarList(menu, item, elem);
++            return;
++        }
++
+         int posX = elem->posX, posY = elem->posY;
+         if (elem->aligned) {
+             posX -= elem->width >> 1;
+@@ -2744,25 +3034,8 @@ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set
+             } else
+                 color = elem->color;
+ 
+-            const char *dispText = ps->item.isFolder ? submenuItemGetText(&ps->item) :
+-                                                       host::library().listDisplayName(list, ps->item.id, submenuItemGetText(&ps->item));
+             char folderBuf[256];
+-            if (ps->item.isFolder) {
+-                snprintf(folderBuf, sizeof(folderBuf), "%s/", dispText);
+-                dispText = folderBuf;
+-            } else if (gGameTypeLabels && list->mode != APP_MODE) {
+-                // Optional presentation-only console labels for mixed/Favourites/device game lists.
+-                // Do not mutate the stored name (rename/favourite identity depends on it), and never
+-                // label Apps/PS1ELF rows: those are executables, not PS1/PS2 disc-library entries.
+-                int rowView = libListRowView(list, ps->item.id);
+-                if (rowView == LIB_VIEW_PS1) {
+-                    snprintf(folderBuf, sizeof(folderBuf), "[PS1] %s", dispText);
+-                    dispText = folderBuf;
+-                } else if (rowView == LIB_VIEW_ISO) {
+-                    snprintf(folderBuf, sizeof(folderBuf), "[PS2] %s", dispText);
+-                    dispText = folderBuf;
+-                }
+-            }
++            const char *dispText = listRowText(list, ps, folderBuf, sizeof(folderBuf));
+ 
+             if (icons != NULL) {
+                 GSTEXTURE *itemIconTex = getGameImageTextureEx(icons, list, &ps->item, ps == item ? ART_RANK_SELECTED : ART_RANK_VISIBLE + others);
+@@ -2810,11 +3083,50 @@ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set
+ // Rows that fit the list's height at the current menu font size; a list always shows at least one.
+ void itemsListFit(items_list_t *itemsList, int height)
+ {
++    if (itemsList->crossbar)
++        return; // its rows have their own pitch
+     itemsList->displayedItems = height / MENU_ITEM_HEIGHT;
+     if (itemsList->displayedItems < 1)
+         itemsList->displayedItems = 1;
+ }
+ 
++// ItemsList keys: motion=crossbar, highlight=glow, pitch=26, gap=16, above_y=40, icon_size=22, icon_focus=44,
++// focus_font=1 (the theme font of the selected row). posX/posY: centre of the selected row's icon.
++static void initItemsListMotion(config_set_t *themeConfig, theme_t *theme, theme_element_t *elem, items_list_t *il, const char *name)
++{
++    const char *motion = NULL;
++    char prop[64];
++    auto number = [&](const char *key, int lo, int hi, int def) {
++        int v;
++        snprintf(prop, sizeof(prop), "%s_%s", name, key);
++        return configGetInt(themeConfig, prop, &v) && v >= lo && v <= hi ? v : def;
++    };
++    il->crossbar = 0;
++    il->glideMenu = NULL;
++    il->glideRow = NULL;
++    xbReset(&il->glide, 0);
++    snprintf(prop, sizeof(prop), "%s_motion", name);
++    if (!configGetStr(themeConfig, prop, &motion) || motion == NULL || strcasecmp(motion, "crossbar"))
++        return;
++    il->crossbar = 1;
++    il->iconSize = number("icon_size", 8, 96, 22);
++    il->iconFocus = number("icon_focus", 8, 128, 44);
++    const int font = number("focus_font", 0, THM_MAX_FONTS - 1, 0);
++    il->focusFont = font > 0 ? theme->fonts[font] : elem->font;
++    snprintf(prop, sizeof(prop), "font%d_size", font);
++    if (!configGetInt(themeConfig, prop, &il->focusSize) || il->focusSize < 8)
++        il->focusSize = FNTSYS_DEFAULT_SIZE;
++    il->layout.focusY = (float)elem->posY;
++    il->layout.pitch = (float)number("pitch", 12, 80, 26);
++    il->layout.gap = (float)number("gap", 0, 80, 16);
++    il->layout.aboveY = (float)number("above_y", 0, 440, 40);
++    il->layout.bottom = (float)(elem->posY + elem->height);
++    // L1/R1 move by the rows that show below the selection.
++    il->displayedItems = (int)(((float)elem->height - il->layout.gap) / il->layout.pitch);
++    if (il->displayedItems < 1)
++        il->displayedItems = 1;
++}
++
+ void initItemsList(const char *themePath, config_set_t *themeConfig, theme_t *theme, theme_element_t *elem, const char *name, const char *decorator)
+ {
+     char elemProp[64];
+@@ -2827,6 +3139,7 @@ void initItemsList(const char *themePath, config_set_t *themeConfig, theme_t *th
+     if (elem->height == DIM_UNDEF)
+         elem->height = theme->usedHeight - (MENU_POS_V + HINT_HEIGHT);
+ 
++    itemsList->crossbar = 0;
+     itemsListFit(itemsList, elem->height);
+     LOG("THEMES ItemsList %s: displaying %d elems, item height: %d\n", name, itemsList->displayedItems, elem->height);
+ 
+@@ -2849,7 +3162,10 @@ void initItemsList(const char *themePath, config_set_t *themeConfig, theme_t *th
+             itemsList->highlight = THM_HL_LINE;
+         else if (!strcasecmp(hlValue, "none") || !strcmp(hlValue, "0"))
+             itemsList->highlight = THM_HL_NONE;
++        else if (!strcasecmp(hlValue, "glow"))
++            itemsList->highlight = THM_HL_GLOW;
+     }
++    initItemsListMotion(themeConfig, theme, elem, itemsList, name);
+     elem->extended = itemsList;
+     // elem->endElem = &endBasic; does the job
+ 
+diff --git a/src/gfx/themes.cpp b/src/gfx/themes.cpp
+index 90d24fa9..1840196c 100644
+--- a/src/gfx/themes.cpp
++++ b/src/gfx/themes.cpp
+@@ -651,6 +651,7 @@ static int addGUIElem(const char *themePath, config_set_t *themeConfig, theme_t
+             } else if (!strcmp(elementsType[ELEM_TYPE_MENU_ICON], type)) {
+                 elem = initBasic(themePath, themeConfig, theme, name, ELEM_TYPE_MENU_ICON, gThmScreenWidth >> 1, 400, ALIGN_CENTER, DIM_UNDEF, DIM_UNDEF, SCALING_RATIO, gDefaultCol, theme->fonts[0]);
+                 elem->drawElem = &drawMenuIcon;
++                initMenuIconMotion(themeConfig, elem, name);
+             } else if (!strcmp(elementsType[ELEM_TYPE_MENU_TEXT], type)) {
+                 elem = initBasic(themePath, themeConfig, theme, name, ELEM_TYPE_MENU_TEXT, gThmScreenWidth >> 1, 20, ALIGN_CENTER, 200, 20, SCALING_RATIO, theme->textColor, theme->fonts[0]);
+                 char styleProp[64];
+diff --git a/src/platform/selfpath.cpp b/src/platform/selfpath.cpp
+new file mode 100644
+index 00000000..751fe457
+--- /dev/null
++++ b/src/platform/selfpath.cpp
+@@ -0,0 +1,129 @@
++// Come back to this RiptOPL after a game (IGR Path left blank). See include/selfpath.h.
++#include <stdio.h>
++#include <string.h>
++#include <strings.h>
++#include "include/selfpath.h"
++
++static int selfJoin(char *out, int size, const char *root, const char *folder, const char *elfName)
++{
++    while (*folder == '/')
++        folder++;
++    int len = (int)strlen(folder);
++    while (len > 0 && folder[len - 1] == '/')
++        len--;
++    int n = snprintf(out, (size_t)size, "%s/%.*s%s%s", root, len, folder, len > 0 ? "/" : "", elfName);
++    if (n <= 0 || n >= size) {
++        out[0] = '\0'; // a cut path would start something else, or nothing
++        return 0;
++    }
++    return 1;
++}
++
++static int selfNameOk(const char *elfName)
++{
++    return elfName != NULL && elfName[0] != '\0' && strpbrk(elfName, "/\\:") == NULL;
++}
++
++int selfExitPathFrom(char *out, int size, const char *partition, const char *directory, const char *bootDir,
++                     const char *elfName, int on)
++{
++    if (out == NULL || size <= 0)
++        return 0;
++    out[0] = '\0';
++    if (!selfNameOk(elfName))
++        return 0;
++    if (partition != NULL && partition[0] != '\0') {
++        char root[64];
++        int n = snprintf(root, sizeof(root), "%s:pfs:", partition);
++        return n > 0 && n < (int)sizeof(root) && selfJoin(out, size, root, directory != NULL ? directory : "", elfName);
++    }
++    const char *colon = bootDir != NULL ? strchr(bootDir, ':') : NULL;
++    if (colon == NULL)
++        return 0;
++    if (on == SELF_ON_ATA)
++        return selfJoin(out, size, "ata0:", colon + 1, elfName);
++    if (!strncmp(bootDir, "mc0:", 4) || !strncmp(bootDir, "mc1:", 4)) {
++        const char root[] = {'m', 'c', bootDir[2], ':', '\0'};
++        return selfJoin(out, size, root, colon + 1, elfName);
++    }
++    return 0;
++}
++
++int selfEmberPathFrom(char *out, int size, const char *devPrefix, const char *launchDir, const char *bootDir,
++                      const char *elfName)
++{
++    if (out == NULL || size <= 0)
++        return 0;
++    out[0] = '\0';
++    if (!selfNameOk(elfName) || devPrefix == NULL || bootDir == NULL || launchDir == NULL)
++        return 0;
++    if (!strncmp(launchDir, "hdd", 3)) // the ELF is on APA; bootDir only names the settings' home
++        return 0;
++    const char *colon = strchr(devPrefix, ':');
++    if (colon == NULL || strncmp(devPrefix, "mass", 4) != 0)
++        return 0;
++    const int device = (int)(colon - devPrefix) + 1;
++    char root[16];
++    if (strncmp(devPrefix, bootDir, (size_t)device) != 0 || device >= (int)sizeof(root))
++        return 0;
++    // The settings' home can move to another device; the ELF is then not in bootDir's folder.
++    const char *launched = strchr(launchDir, ':'), *folder = bootDir + device;
++    if (launched == NULL)
++        return 0;
++    for (launched++; *launched == '/'; launched++)
++        ;
++    while (*folder == '/')
++        folder++;
++    if (strcasecmp(launched, folder) != 0)
++        return 0;
++    memcpy(root, devPrefix, (size_t)device);
++    root[device] = '\0';
++    return selfJoin(out, size, root, bootDir + device, elfName);
++}
++
++// "exit path", "exit_path" and "exitpath" are one key to Ember. The value's start, or NULL.
++static const char *selfEmberExitValue(const char *line, const char *end)
++{
++    static const char *const keys[] = {"exit path", "exit_path", "exitpath"};
++
++    while (line < end && (*line == ' ' || *line == '\t'))
++        line++;
++    for (const char *key : keys) {
++        const size_t len = strlen(key);
++        if ((size_t)(end - line) <= len || strncasecmp(line, key, len) != 0)
++            continue;
++        const char *p = line + len;
++        while (p < end && (*p == ' ' || *p == '\t'))
++            p++;
++        if (p < end && *p == ':')
++            return p + 1;
++    }
++    return NULL;
++}
++
++int selfMayOwnEmberExit(const char *text, int len, const char *elfName)
++{
++    if (!selfNameOk(elfName))
++        return 0;
++    const size_t nameLen = strlen(elfName);
++    const char *end = text + len;
++
++    for (const char *line = text; line < end;) {
++        const char *eol = static_cast<const char *>(memchr(line, '\n', (size_t)(end - line)));
++        if (eol == NULL)
++            eol = end;
++        const char *value = selfEmberExitValue(line, eol);
++        if (value != NULL) {
++            const char *stop = eol;
++            while (value < stop && (*value == ' ' || *value == '\t'))
++                value++;
++            while (stop > value && (stop[-1] == '\r' || stop[-1] == ' ' || stop[-1] == '\t'))
++                stop--;
++            const size_t n = (size_t)(stop - value);
++            if (n > 0 && (n <= nameLen || strncasecmp(stop - nameLen, elfName, nameLen) != 0 || stop[-(int)nameLen - 1] != '/'))
++                return 0;
++        }
++        line = eol < end ? eol + 1 : end;
++    }
++    return 1;
++}
+diff --git a/src/platform/system.cpp b/src/platform/system.cpp
+index 38f74ff1..5165f0f1 100644
+--- a/src/platform/system.cpp
++++ b/src/platform/system.cpp
+@@ -26,6 +26,9 @@
+ #include "include/sysexec.h"
+ #include "include/igrhdd.h"
+ #include "include/igrexit_path.h"
++#include "include/selfpath.h"
++#include "include/oplint.h"
++#include "include/hdd.h"
+ #ifdef RETROACHIEVEMENTS
+ #include "include/discsupport.h"
+ #endif
+@@ -114,6 +117,24 @@ typedef struct
+ 
+ static void poweroffHandler(void *arg);
+ 
++int selfExitPath(char *out, int size)
++{
++    char partition[64], directory[256];
++
++    if (hddParseBootDirectory(gBootLaunchDir, partition, sizeof(partition), directory, sizeof(directory)) == 0)
++        return selfExitPathFrom(out, size, partition, directory, NULL, gBootElfName, SELF_ON_OTHER);
++    // A card launch may have named no slot ("mc?:"); gBootDir has the one that holds this ELF.
++    const int onCard = !strncmp(gBootLaunchDir, "mc", 2);
++    const int onAta = !strncmp(gBootLaunchDir, "ata", 3) || (!strncmp(gBootLaunchDir, "mass", 4) && bootDeviceIsAta());
++    return selfExitPathFrom(out, size, NULL, NULL, onCard ? gBootDir : gBootLaunchDir, gBootElfName,
++                            onAta ? SELF_ON_ATA : SELF_ON_OTHER);
++}
++
++int selfEmberExitPath(char *out, int size, const char *devPrefix)
++{
++    return selfEmberPathFrom(out, size, devPrefix, gBootLaunchDir, gBootDir, gBootElfName);
++}
++
+ static int sysModuleLoaded(const void *buffer)
+ {
+     for (const void *loaded : g_sysLoadedModBuffer)
+@@ -1564,8 +1585,14 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
+     sysHistoryRecorded[0] = '\0';
+ #endif
+ 
+-    if (gExitPath[0] == '\0')
+-        strncpy(gExitPath, "Browser", sizeof(gExitPath));
++    // IGR Path left blank: the game comes back to the RiptOPL that started it, and to the PS2 browser only when a
++    // reset cannot reach that ELF. "Browser" typed as the path still means the browser.
++    char exitPath[sizeof(gExitPath)];
++    if (gExitPath[0] != '\0')
++        snprintf(exitPath, sizeof(exitPath), "%s", gExitPath);
++    else if (!selfExitPath(exitPath, sizeof(exitPath)))
++        snprintf(exitPath, sizeof(exitPath), "Browser");
++    diagLog("launch: a reset goes to %s", exitPath);
+ 
+     // Disable sound effects via libsd, to prevent some games with improper initialization from inadvertently using digital effect settings from other software.
+     sysLaunchMark(LAUNCH_MARK_LOADER);
+@@ -1735,17 +1762,17 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
+     void *igrExitEntry = NULL;
+     unsigned int igrExitBlobSize = 0;
+     if (!(compatflags & COMPAT_MODE_6) && ModuleStorage == (void *)OPL_MOD_STORAGE &&
+-        igrClassifyHddPath(gExitPath) != IGR_HDD_MODE_NONE) {
++        igrClassifyHddPath(exitPath) != IGR_HDD_MODE_NONE) {
+         u8 *at = (u8 *)ModuleStorage + ModuleStorageSize;
+         unsigned int room = (u32)at < igrStackLimit ? igrStackLimit - (u32)at : 0;
+-        int rc = sysBuildIgrHddBlob(gExitPath, gEnableDebug, at, room, &igrExitBlobSize);
++        int rc = sysBuildIgrHddBlob(exitPath, gEnableDebug, at, room, &igrExitBlobSize);
+         if (rc > 0) {
+             igrExitEntry = at;
+             ModuleStorageSize += igrExitBlobSize;
+             LOG("IGR HDD exit blob: %u bytes at %p (room %u)\n", igrExitBlobSize, igrExitEntry, room);
+         } else {
+             igrExitBlobSize = 0;
+-            LOG("IGR HDD exit blob not placed (rc=%d, room=%u) for %s\n", rc, room, gExitPath);
++            LOG("IGR HDD exit blob not placed (rc=%d, room=%u) for %s\n", rc, room, exitPath);
+         }
+     }
+ 
+@@ -1805,7 +1832,7 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
+     config->magic[0] = EE_CORE_MAGIC_0;
+     config->magic[1] = EE_CORE_MAGIC_1;
+ 
+-    snprintf(config->ExitPath, sizeof(config->ExitPath), "%s", gExitPath);
++    snprintf(config->ExitPath, sizeof(config->ExitPath), "%s", exitPath);
+     config->GameMode = sysCoreGameMode(mode_str);
+     snprintf(config->GameModeDesc, sizeof(config->GameModeDesc), "%s", mode_str);
+ 
+diff --git a/src/sources/bdmlaunch.cpp b/src/sources/bdmlaunch.cpp
+index 1e4a1a8b..98b32da8 100644
+--- a/src/sources/bdmlaunch.cpp
++++ b/src/sources/bdmlaunch.cpp
+@@ -101,6 +101,7 @@ void BdmLauncher::launchCue(item_list_t *itemList, const char *cueName, config_s
+     // Leave Ember's display marker before the handoff, like the BDMA equip does for POPSTARTER.
+     // Best-effort: never a launch gate.
+     cueApplySettings(ps1Prefix, cueName, configSet);
++    cueApplyExitPath(ps1Prefix);
+ 
+     if (!cueGameHasImage(ps1Prefix, cueName)) {
+         host::ui().msgBox(_l(_STR_EMBER_NO_DISC), 0, NULL);
+diff --git a/src/sources/cuesupport.cpp b/src/sources/cuesupport.cpp
+index 54f1b57b..5f91a1f1 100644
+--- a/src/sources/cuesupport.cpp
++++ b/src/sources/cuesupport.cpp
+@@ -32,6 +32,8 @@
+ #include "include/mmcesupport.h" // mmceSendGameID
+ #include "include/retrogem.h"
+ #include "include/saveicon.h"
++#include "include/selfpath.h"
++#include "include/oplint.h" // gBootElfName
+ 
+ #define NEWLIB_PORT_AWARE
+ #include <fileXio_rpc.h>
+@@ -913,6 +915,34 @@ void cueApplySettings(const char *devPrefix, const char *name, config_set_t *con
+         cueSaveGameSettings(devPrefix, name, configSet);
+ }
+ 
++void cueApplyExitPath(const char *devPrefix)
++{
++    char path[768], self[256];
++
++    if (gExitPath[0] != '\0' || !selfEmberExitPath(self, sizeof(self), devPrefix))
++        return;
++    int n = snprintf(path, sizeof(path), "%s%s%c%s", devPrefix, cueEmberFolder(), cueSep(devPrefix), EMBER_SETTINGS_NAME);
++    if (n <= 0 || n >= (int)sizeof(path))
++        return;
++
++    int len = 0;
++    char *text = (char *)malloc(CUE_SETTINGS_MAX + 1);
++    if (text == NULL)
++        return;
++    int fd = open(path, O_RDONLY);
++    if (fd >= 0) {
++        len = read(fd, text, CUE_SETTINGS_MAX + 1);
++        close(fd);
++    }
++    const int mine = len >= 0 && len <= CUE_SETTINGS_MAX && selfMayOwnEmberExit(text, len, gBootElfName);
++    free(text);
++    if (!mine)
++        return;
++    // Ember takes three spellings of the key; an old one left behind would argue with the new line.
++    const cue_setting_t want[] = {{"exit_path", NULL}, {"exitpath", NULL}, {"exit path", self}};
++    cueRewriteSettingsFile(path, want, 3);
++}
++
+ // Ember's own choice of image for a folder, in io_find_disc's priority (.cue, then .exe, then .bin).
+ int cueResolveGameImage(const char *devPrefix, const char *name, char *out, int outSize)
+ {
+diff --git a/tests/host/test_crossbar.cpp b/tests/host/test_crossbar.cpp
+new file mode 100644
+index 00000000..91774cd7
+--- /dev/null
++++ b/tests/host/test_crossbar.cpp
+@@ -0,0 +1,63 @@
++// crossbar: the glide of the crossbar list (src/gfx/crossbar.cpp).
++#include <initializer_list>
++#include <math.h>
++#include "../../src/gfx/crossbar.cpp"
++#include "check.h"
++
++int main()
++{
++    const xb_layout_t l = {196, 40, 26, 16, 420};
++    xb_row_t r;
++    // at rest: the selection sits on its point, larger and bright; the row above it is over the icons
++    xbRow(&l, 0, &r);
++    CHECK(r.y == 196 && r.focus == 1.0f && r.alpha == 1.0f);
++    xbRow(&l, 1, &r);
++    CHECK(r.y == 238 && r.focus == 0.0f);
++    xbRow(&l, -1, &r);
++    CHECK(r.y == 40 && r.focus == 0.0f && r.alpha > 0.5f);
++    xbRow(&l, -2.5f, &r);
++    CHECK(r.alpha == 0.0f);
++    xbRow(&l, 20, &r);
++    CHECK(r.alpha == 0.0f);
++    // no jumps: position and brightness are continuous, and rows keep their order
++    xb_row_t before;
++    xbRow(&l, -2.6f, &before);
++    for (float row = -2.6f; row < 9; row += 0.01f) {
++        xbRow(&l, row, &r);
++        CHECK(r.y >= before.y - 0.001f && r.y - before.y < 3.0f);
++        CHECK(fabsf(r.alpha - before.alpha) < 0.06f && r.alpha >= 0.0f && r.alpha <= 1.0f);
++        before = r;
++    }
++    // one step: starts where the row was, settles in under half a second, never overshoots; 50, 60 Hz and a slow 20 fps
++    for (unsigned int frame : {16667u, 20000u, 50000u})
++        for (int dir : {1, -1}) {
++            xb_glide_t g;
++            unsigned int now = 4294900000u, t = 0; // across the clock's wrap
++            xbReset(&g, now);
++            float last = 1.0f;
++            xbStep(&g, dir, now += frame);
++            while (xbMoving(&g)) {
++                CHECK(g.offset * dir > 0 && g.offset * dir <= last);
++                last = g.offset * dir;
++                xbStep(&g, 0, now += frame);
++                CHECK((t += frame) < 500000);
++            }
++            CHECK(g.offset == 0.0f);
++        }
++    // held down: never falls further behind than the limit
++    xb_glide_t g;
++    unsigned int now = 0;
++    xbReset(&g, now);
++    for (int i = 0; i < 600; i++) {
++        xbStep(&g, i % 2, now += 16667);
++        CHECK(fabsf(g.offset) <= 2.5f);
++    }
++    // a ten-second stall moves it no further than one long frame
++    xbReset(&g, 0);
++    xbStep(&g, 1, 16667);
++    const float held = g.offset;
++    xbStep(&g, 0, 10016667);
++    CHECK(g.offset > held * 0.4f);
++    CHECK(xbPulse(0) < 0.001f && xbPulse(1.2f) > 0.999f);
++    TEST_DONE("crossbar");
++}
+diff --git a/tests/host/test_selfpath.cpp b/tests/host/test_selfpath.cpp
+new file mode 100644
+index 00000000..fa7064ec
+--- /dev/null
++++ b/tests/host/test_selfpath.cpp
+@@ -0,0 +1,55 @@
++// selfpath: where a game comes back to with IGR Path blank (src/platform/selfpath.cpp).
++#include <initializer_list>
++#include <string.h>
++#include "../../src/platform/selfpath.cpp"
++#include "../../include/igrexit_path.h"
++#include "check.h"
++
++static const char *ELF = "RIPTOPL-CROSSBAR.ELF";
++
++int main()
++{
++    char out[256], canonical[256];
++    int mode;
++
++    // The PSBBN installer's APPS folder, by each name launchers give the same drive
++    for (const char *dir : {"ata:/APPS/APP_RIPTOPLCROSSBAR", "ata0:/APPS/APP_RIPTOPLCROSSBAR", "mass0:/APPS/APP_RIPTOPLCROSSBAR",
++                            "mass:/APPS/APP_RIPTOPLCROSSBAR/", "ata:APPS/APP_RIPTOPLCROSSBAR"}) {
++        CHECK(selfExitPathFrom(out, sizeof(out), NULL, NULL, dir, ELF, SELF_ON_ATA));
++        CHECK(!strcmp(out, "ata0:/APPS/APP_RIPTOPLCROSSBAR/RIPTOPL-CROSSBAR.ELF"));
++        CHECK(igrParseHddPath(out, &mode, NULL, 0, NULL, 0, canonical, sizeof(canonical)) == 0 && mode == IGR_HDD_MODE_ATA);
++        CHECK(!strcmp(out, canonical));
++    }
++    CHECK(selfExitPathFrom(out, sizeof(out), NULL, NULL, "ata0:", ELF, SELF_ON_ATA) && !strcmp(out, "ata0:/RIPTOPL-CROSSBAR.ELF"));
++    // An APA partition
++    CHECK(selfExitPathFrom(out, sizeof(out), "hdd0:__system", "/launcher", NULL, ELF, SELF_ON_OTHER));
++    CHECK(!strcmp(out, "hdd0:__system:pfs:/launcher/RIPTOPL-CROSSBAR.ELF"));
++    CHECK(igrParseHddPath(out, &mode, NULL, 0, NULL, 0, canonical, sizeof(canonical)) == 0 && mode == IGR_HDD_MODE_APA);
++    CHECK(!strcmp(out, canonical));
++    // A memory card
++    CHECK(selfExitPathFrom(out, sizeof(out), NULL, NULL, "mc1:/APP_X", ELF, SELF_ON_OTHER) && !strcmp(out, "mc1:/APP_X/RIPTOPL-CROSSBAR.ELF"));
++    // Out of reach after a reset, or not known: the caller uses the browser
++    for (const char *dir : {"mass0:/APPS", "mmce0:/APPS", "smb0:/APPS", "udpfs:/", "pfs0:/APPS", "mc?:/APPS", "host", ""}) {
++        CHECK(!selfExitPathFrom(out, sizeof(out), NULL, NULL, dir, ELF, SELF_ON_OTHER));
++        CHECK(out[0] == '\0');
++    }
++    CHECK(!selfExitPathFrom(out, sizeof(out), NULL, NULL, NULL, ELF, SELF_ON_ATA));
++    CHECK(!selfExitPathFrom(out, sizeof(out), NULL, NULL, "ata0:/A", "", SELF_ON_ATA));
++    CHECK(!selfExitPathFrom(out, 20, NULL, NULL, "ata0:/APPS/LONG", ELF, SELF_ON_ATA) && out[0] == '\0'); // never cut short
++
++    // Ember: only an ELF on the device Ember itself runs from, and only while bootDir still is the ELF's folder
++    CHECK(selfEmberPathFrom(out, sizeof(out), "mass0:/", "ata:/APPS/A", "mass0:/APPS/A", ELF) && !strcmp(out, "mass0:/APPS/A/RIPTOPL-CROSSBAR.ELF"));
++    CHECK(!selfEmberPathFrom(out, sizeof(out), "mass0:/", "mass1:/APPS/A", "mass1:/APPS/A", ELF));
++    CHECK(!selfEmberPathFrom(out, sizeof(out), "mass0:/", "ata:/APPS/A", "mass0:/", ELF));
++    CHECK(!selfEmberPathFrom(out, sizeof(out), "mass0:/", "hdd0:__system:pfs:/launcher", "mass0:/", ELF));
++    CHECK(!selfEmberPathFrom(out, sizeof(out), "mass0:/", "mc0:/A", "mc0:/A", ELF));
++
++    // settings.txt: a path the user chose stays; ours is refreshed
++    auto may = [](const char *text) { return selfMayOwnEmberExit(text, (int)strlen(text), ELF); };
++    CHECK(may("") && may("display: 480p\n") && may("exit path:\n") && may("# exit path: mc0:/BOOT/BOOT.ELF\r\n"));
++    CHECK(may("display:480\r\nexit path:mass1:/APPS/A/RIPTOPL-CROSSBAR.ELF\r\n") && may("Exit_Path : mass0:/a/riptopl-crossbar.elf"));
++    CHECK(!may("exit path: mc0:/BOOT/BOOT.ELF") && !may("display:480\n exitpath:mass:/APPS/OPNPS2LD.ELF\r\ndither:on\n"));
++    CHECK(!may("exit path: mass:/OLD-RIPTOPL-CROSSBAR.ELF") && !may("exit path: X") && !may("exit path: RIPTOPL-CROSSBAR.ELF"));
++    CHECK(may("exit pathway: X\n") && may("exit path"));
++    TEST_DONE("selfpath");
++}
