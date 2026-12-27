@@ -39,6 +39,35 @@ Keep your normal RiptOPL. This one runs beside it.
 
 Don't use **Check for Updates** in this build. It installs the official RiptOPL over it.
 
+## Boot straight to this RiptOPL
+
+For PSBBN installer setups, including HOSDMenu only. This RiptOPL must be on the internal drive, not USB. You change the setting on the PS2 with R3CONFIGURATOR, which comes with the PSBBN installer.
+
+1. Open **R3CONFIGURATOR** from the PS2's main menu or RiptOPL's Apps page.
+2. Choose **OSDMenu MBR**. If it asks for a file, pick **OSDMBR.CNF** on the hard drive.
+3. Go to **Autoboot and launch keys > Boot auto > Paths**.
+4. Edit the existing entry (`$HOSDSYS`, or `$PSBBN` on a full PSBBN install) and pick **exFAT-formatted HDD 1 > APPS > APP_RIPTOPLCROSSBAR > RIPTOPL-CROSSBAR.ELF**. Replace the old entry instead of adding a second one, because only the first gets tried. If **Boot auto** has any arguments, remove them.
+5. Set **Boot CROSS** to **Browser 2.0 / HOSDMenu**, so you can still reach the normal menu.
+6. Press **Start** to save, then restart the PS2.
+
+The saved line looks like this:
+
+```
+boot_auto = ata0:/APPS/APP_RIPTOPLCROSSBAR/RIPTOPL-CROSSBAR.ELF
+```
+
+**Getting back to the normal menu**
+
+- Hold X while turning the PS2 on. Use a wired PS2 controller, since a Bluetooth controller may not connect in time.
+- If the ELF is missing, the PS2 opens its normal menu by itself.
+- If RiptOPL freezes at startup, hold Select at power-on to open R3CONFIGURATOR and change **Boot auto** back.
+
+Adding games with the PSBBN installer keeps this setting. Reinstalling HOSDMenu resets it.
+
+### Turn off the startup sound
+
+In RiptOPL, turn off **Settings > Sound > Boot Sound** and save. The normal RiptOPL shares this setting.
+
 ## Exiting a game
 
 Leave **Settings > System > General > IGR Path** blank to come back to this RiptOPL. Type `Browser` there if you want the PS2 browser.
@@ -113,7 +142,7 @@ Start your normal RiptOPL. Both share one settings file, so pick another theme t
 
 ## Status
 
-Reported working on a real PS2. The PS button is reported working with a PS5 controller on a BlueRetro adapter. RiptOPL's test suite passes with these changes. It is based on RiptOPL's development code from December 27, 2026, not on a stable release.
+Reported working on a real PS2. The PS button is reported working with a PS5 controller on a BlueRetro adapter. Booting straight to this RiptOPL and turning off the startup sound are reported working on a HOSDMenu-only install. RiptOPL's test suite passes with these changes. It is based on RiptOPL's development code from December 27, 2026, not on a stable release.
 
 ## Building it yourself
 
