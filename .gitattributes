@@ -3,3 +3,4 @@
 *.mp4 binary
 *.patch -text
 *.cfg -text
+*.zip binary

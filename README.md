@@ -20,6 +20,7 @@ A PS3-style crossbar for the PS2: a theme with its own icons and backgrounds, pl
 
 | Folder | Contents |
 |---|---|
+| `download/` | The ready-made USB zip, with everything needed to install |
 | `APPS/` | `APP_RIPTOPLCROSSBAR`, the modified RiptOPL (RetroAchievements edition, unpacked) |
 | `THM/` | `thm_TidebarMotion`, the theme |
 | `source/` | `crossbar.patch`, every change made to RiptOPL |
@@ -29,7 +30,7 @@ The theme needs this build to move. In the normal RiptOPL it shows as a plain li
 
 ## Download
 
-**[Download RiptOPL-Crossbar-USB.zip](https://github.com/Trevor792221/RiptOPL-Theme/releases/latest/download/RiptOPL-Crossbar-USB.zip)**
+**[Download RiptOPL-Crossbar-USB.zip](https://github.com/Trevor792221/RiptOPL-Theme/raw/main/download/RiptOPL-Crossbar-USB.zip)**
 
 The folders inside are laid out for a USB drive, so there is nothing to rearrange.
 
