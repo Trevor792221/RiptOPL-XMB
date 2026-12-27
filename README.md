@@ -40,16 +40,41 @@ Keep your normal RiptOPL. This one runs beside it.
 
 1. Extract the zip and drag `APPS` and `THM` to the top level of a FAT32 or exFAT USB drive. If the drive already has those folders, let them merge.
 2. **Try it from USB.** On the PS2, start wLaunchELF and run `APPS/APP_RIPTOPLCROSSBAR/RIPTOPL-CROSSBAR.ELF` from the USB drive.
-3. **Copy it to the internal drive** (PSBBN and HOSDMenu setups). In wLaunchELF's file browser, open the internal drive's exFAT partition, the one with the `DVD` and `CD` folders, and copy:
-   - `APP_RIPTOPLCROSSBAR` from the USB's `APPS` into its `APPS`
-   - `thm_TidebarMotion` from the USB's `THM` into its `THM`
-
-   Keep the folder names, because the boot setting below relies on them. Then remove the USB drive and start RiptOPL from the internal drive.
+3. **Copy it to the internal drive** by following [Copy from USB to the internal drive](#copy-from-usb-to-the-internal-drive).
 4. In this RiptOPL, choose **Settings > Theme & Artwork > Theme > Theme > TidebarMotion** and save.
 
-**If you use the PSBBN installer,** also put the `APP_RIPTOPLCROSSBAR` folder in the `APPS` folder on your PC. When the installer synchronizes games and apps, it deletes any app from the PS2 that isn't on the PC.
-
 Don't use **Check for Updates** in this build. It installs the official RiptOPL over it.
+
+## Copy from USB to the internal drive
+
+For PSBBN and HOSDMenu setups. These steps use **wLaunchELF R3Z**, which comes with the PSBBN installer. Most other versions of wLaunchELF can't open the internal drive's exFAT partition.
+
+Do this from wLaunchELF, not while RiptOPL is running.
+
+1. Plug in the USB drive and start **wLaunchELF** from the PS2's main menu or RiptOPL's Apps page. You can also hold **Start** on a wired controller while turning the PS2 on.
+2. Open **FileBrowser**.
+3. **Copy the app.** Open `usb:/` > `APPS`. Highlight `APP_RIPTOPLCROSSBAR` without opening it, press **R1** and choose **Copy**.
+4. **Paste it.** Press **Triangle** until you are back at the list of devices. Open `ata0:/` (**HDD 1 (exFAT)**) > `APPS`, press **R1** and choose **Paste**. Wait for it to finish.
+5. **Copy the theme.** Go back to `usb:/` > `THM`, highlight `thm_TidebarMotion`, press **R1** and choose **Copy**.
+6. **Paste it.** Go to `ata0:/` > `THM`, press **R1** and choose **Paste**. If there is no `THM` folder, press **R1** in `ata0:/`, choose **New Dir** and name it `THM`.
+7. Turn the PS2 off, remove the USB drive and turn it back on.
+
+The internal drive should now have:
+
+```
+ata0:/APPS/APP_RIPTOPLCROSSBAR/RIPTOPL-CROSSBAR.ELF
+ata0:/APPS/APP_RIPTOPLCROSSBAR/title.cfg
+ata0:/THM/thm_TidebarMotion/conf_theme.cfg   (and its pictures)
+```
+
+Good to know:
+
+- Keep the folder names. The [direct boot setting](#boot-straight-to-this-riptopl) relies on them.
+- When updating, wLaunchELF asks whether to overwrite the folder. Choose yes.
+- Use `ata0:/`, not `hdd0:/`. `hdd0:/` holds the PS2's system partitions, so don't change anything there.
+- The confirm button is X or Circle, depending on your settings. The bottom of the screen shows which.
+
+**If you use the PSBBN installer,** also put the `APP_RIPTOPLCROSSBAR` folder in the `APPS` folder on your PC. When the installer synchronizes games and apps, it deletes any app from the PS2 that isn't on the PC.
 
 ## Boot straight to this RiptOPL
 
