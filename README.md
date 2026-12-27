@@ -20,22 +20,33 @@ A PS3-style crossbar for the PS2: a theme with its own icons and backgrounds, pl
 
 | Folder | Contents |
 |---|---|
-| `APPS/` | `RIPTOPL-CROSSBAR.ELF`, the modified RiptOPL (RetroAchievements edition, unpacked) |
+| `APPS/` | `APP_RIPTOPLCROSSBAR`, the modified RiptOPL (RetroAchievements edition, unpacked) |
 | `THM/` | `thm_TidebarMotion`, the theme |
 | `source/` | `crossbar.patch`, every change made to RiptOPL |
 | `licenses/` | RiptOPL's license and credits |
 
 The theme needs this build to move. In the normal RiptOPL it shows as a plain list.
 
+## Download
+
+**[Download RiptOPL-Crossbar-USB.zip](https://github.com/Trevor792221/RiptOPL-Theme/releases/latest/download/RiptOPL-Crossbar-USB.zip)**
+
+The folders inside are laid out for a USB drive, so there is nothing to rearrange.
+
 ## Install
 
 Keep your normal RiptOPL. This one runs beside it.
 
-1. Copy `THM/thm_TidebarMotion` into the `THM` folder on the PS2's games drive (beside `DVD` and `CD`), or into `THM` on a USB drive.
-2. Put `APPS/RIPTOPL-CROSSBAR.ELF` on the console:
-   - **To try it:** copy it to a USB drive and start it from wLaunchELF.
-   - **To keep it (PSBBN installer):** put it in the `APPS` folder on your PC and run **Install Games and Apps > Add Additional Games and Apps**.
-3. In this RiptOPL, choose **Settings > Theme & Artwork > Theme > Theme > TidebarMotion** and save.
+1. Extract the zip and drag `APPS` and `THM` to the top level of a FAT32 or exFAT USB drive. If the drive already has those folders, let them merge.
+2. **Try it from USB.** On the PS2, start wLaunchELF and run `APPS/APP_RIPTOPLCROSSBAR/RIPTOPL-CROSSBAR.ELF` from the USB drive.
+3. **Copy it to the internal drive** (PSBBN and HOSDMenu setups). In wLaunchELF's file browser, open the internal drive's exFAT partition, the one with the `DVD` and `CD` folders, and copy:
+   - `APP_RIPTOPLCROSSBAR` from the USB's `APPS` into its `APPS`
+   - `thm_TidebarMotion` from the USB's `THM` into its `THM`
+
+   Keep the folder names, because the boot setting below relies on them. Then remove the USB drive and start RiptOPL from the internal drive.
+4. In this RiptOPL, choose **Settings > Theme & Artwork > Theme > Theme > TidebarMotion** and save.
+
+**If you use the PSBBN installer,** also put the `APP_RIPTOPLCROSSBAR` folder in the `APPS` folder on your PC. When the installer synchronizes games and apps, it deletes any app from the PS2 that isn't on the PC.
 
 Don't use **Check for Updates** in this build. It installs the official RiptOPL over it.
 
@@ -62,7 +73,7 @@ boot_auto = ata0:/APPS/APP_RIPTOPLCROSSBAR/RIPTOPL-CROSSBAR.ELF
 - If the ELF is missing, the PS2 opens its normal menu by itself.
 - If RiptOPL freezes at startup, hold Select at power-on to open R3CONFIGURATOR and change **Boot auto** back.
 
-Adding games with the PSBBN installer keeps this setting. Reinstalling HOSDMenu resets it.
+Adding games with the PSBBN installer keeps this setting. Keep `APP_RIPTOPLCROSSBAR` in the PC's `APPS` folder too, or synchronizing removes the app. Reinstalling HOSDMenu resets it.
 
 ### Turn off the startup sound
 
