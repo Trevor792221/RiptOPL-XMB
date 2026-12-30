@@ -4,3 +4,5 @@
 *.patch -text
 *.cfg -text
 *.zip binary
+Covers/* -text
+*.txt -text

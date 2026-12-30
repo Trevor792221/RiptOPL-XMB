@@ -1,7 +1,46 @@
+diff --git a/.github/scripts/test_auto_vmc.py b/.github/scripts/test_auto_vmc.py
+index d18a27a5..9ebd19a9 100644
+--- a/.github/scripts/test_auto_vmc.py
++++ b/.github/scripts/test_auto_vmc.py
+@@ -32,7 +32,7 @@ run('auto_vmc', r'''
+ #include <cstdio>
+ #include <cstring>
+ #include <initializer_list>
+-enum {FAV_MODE=12, APP_MODE=10, HTTP_MODE=14, HDD_MODE=9, ETH_MODE=8, UDPFS_MODE=15, LIB_VIEW_PS1=1,FAV_KIND_ISO=0};
++enum {FAV_MODE=12, APP_MODE=10, HTTP_MODE=14, HDD_MODE=9, ETH_MODE=8, UDPFS_MODE=15, DISC_MODE=16, LIB_VIEW_PS1=1,FAV_KIND_ISO=0};
+ enum {CONFIG_ITEM_CORE_LOADER, _STR_AUTO_VMC_FAILED, _STR_AUTO_VMC_TIMEOUT,
+       _STR_AUTO_VMC_CREATING,_STR_VMC_FRAGMENTED_ON_CREATE,_STR_ERROR_SAVING_SETTINGS,
+       _STR_AUTO_VMC_INVALID,_STR_AUTO_VMC_STILL_RUNNING,_STR_VMC_PFS_LIMIT_ON_CREATE};
+@@ -209,7 +209,7 @@ run('auto_vmc_launch', r'''
+ #include <cstring>
+ #include <initializer_list>
+ #include "include/raii.h"
+-enum {SFX_CONFIRM,BDM_MODE,BDM_MODE_LAST=7,MMCE_MODE=13,MMCE_MODE1,IO_MENU_UPDATE_DEFFERED};
++enum {SFX_CONFIRM,BDM_MODE,BDM_MODE_LAST=7,MMCE_MODE=13,MMCE_MODE1,DISC_MODE=17,IO_MENU_UPDATE_DEFFERED};
+ enum {IO_ERR_IO_BLOCKED=-5,IO_OK=0};
+ #define LOG(...) ((void)0)
+ @STARTUP_LIMIT@
+@@ -285,6 +285,7 @@ static void guiMarkLaunchTransitionPlayed(int value) {played=value;}
+ static void guiShowGameID(const char*) {gameIds++;if(mutation==5)selected.item.id=8;}
+ // Recents are recorded only after every identity check, right before the handoff.
+ static int recents;
++static void menuLaunchDisc(void) {assert(!"not the Disc page");}
+ template <class S, class I> static void itemRecordRecent(S*, I*) {recents++;}
+ ''' + function(read('src/ui/menusys.cpp'),'config_set_t *menuTakeLaunchConfig(')
+     + '\n' + function(read('src/ui/menusys.cpp'),'void menuInvalidateConfig(')
 diff --git a/.github/scripts/test_cfg_titles.py b/.github/scripts/test_cfg_titles.py
-index 7acab170..07bc7fe7 100644
+index 7acab170..a29218c1 100644
 --- a/.github/scripts/test_cfg_titles.py
 +++ b/.github/scripts/test_cfg_titles.py
+@@ -22,7 +22,7 @@ harness = r'''
+ #include <string>
+ #include <errno.h>
+ #include <new>
+-enum { BDM_MODE, BDM_MODE_LAST, ETH_MODE, HDD_MODE, APP_MODE, FAV_MODE, UDPFS_MODE, MMCE_MODE, MMCE_MODE1, HTTP_MODE, MODE_COUNT };
++enum { BDM_MODE, BDM_MODE_LAST, ETH_MODE, HDD_MODE, APP_MODE, FAV_MODE, UDPFS_MODE, MMCE_MODE, MMCE_MODE1, HTTP_MODE, DISC_MODE, MODE_COUNT };
+ #define GAME_FORMAT_FOLDER 9
+ 
+ struct config_set_t { const char *title; int present; bool missing; bool readMissing() const { return missing; } };
 @@ -987,7 +987,7 @@ menusys = (ROOT / "src/ui/menusys.cpp").read_text(encoding="utf-8")
  sort = menusys[menusys.index("static const char *submenuSortText("):menusys.index("\n}\n", menusys.index("static int submenuSortCompare("))]
  assert "cfgTitleSortName(support, row->item.id, text)" in sort and "vcdDisplayNameForRow" not in sort
@@ -11,6 +50,51 @@ index 7acab170..07bc7fe7 100644
  assert 'include/cfgtitle.h' not in themes
  host = (ROOT / "src/app/host.cpp").read_text(encoding="utf-8")
  assert "return cfgTitleDisplayName(itemList, id, text);" in host
+diff --git a/.github/scripts/test_default_page_internal_drive.py b/.github/scripts/test_default_page_internal_drive.py
+index 6c09d737..5c7af25d 100644
+--- a/.github/scripts/test_default_page_internal_drive.py
++++ b/.github/scripts/test_default_page_internal_drive.py
+@@ -27,7 +27,7 @@ start = opl.index('    gBootAwaitsInternalDrive = 0;\n    if (bootMode == HDD_MO
+ end = opl.index('    // All Games:', start)
+ block = opl[start:end]
+ after_start = opl.index('    if (bootMode != HDD_MODE)\n        gBootAwaitsInternalDrive = 0;', end)
+-after = opl[after_start:opl.index('\n', opl.index('gBootAwaitsInternalDrive = 0;', after_start)) + 1]
++after = opl[after_start:opl.index('    if (bootMode != ETH_MODE)', after_start)]
+ fstart = opl.index('void oplBootPageArrived(int mode)')
+ arrived = opl[fstart:opl.index('\n}\n', fstart) + 3]
+ 
+@@ -108,6 +108,18 @@ int main()
+     CHECK(boot(MMCE_MODE) == MMCE_MODE); CHECK(!gBootAwaitsInternalDrive);
+     ata_slot = 1; oplBootPageArrived(1); CHECK(selects == 0);
+ 
++    // A drive slot as the Default Menu (the PSBBN installer writes 0) means the internal drive when that is on.
++    reset(); ata_slot = 0; list_support[0].menuItem.visible = 1;
++    CHECK(boot(0) == 0); CHECK(!gBootAwaitsInternalDrive);
++    reset(); ata_slot = 1; list_support[0].menuItem.visible = list_support[1].menuItem.visible = 1; // USB came first
++    CHECK(boot(0) == 1); CHECK(!gBootAwaitsInternalDrive);
++    reset(); // neither yet: a USB drive showing up moves nothing, the internal one does
++    CHECK(boot(0) == 0); CHECK(gBootAwaitsInternalDrive);
++    oplBootPageArrived(0); CHECK(selects == 0);
++    ata_slot = 1; oplBootPageArrived(1); CHECK(selects == 1 && selected == &list_support[1].menuItem);
++    reset(); gEnableBdmHDD = 0; list_support[0].menuItem.visible = 1; // no internal drive: the slot as before
++    CHECK(boot(0) == 0); CHECK(!gBootAwaitsInternalDrive);
++
+     // All Games takes the boot: nothing waits.
+     reset(); gAllGames = 1;
+     CHECK(boot(HDD_MODE) == FAV_MODE); CHECK(!gBootAwaitsInternalDrive);
+diff --git a/.github/scripts/test_favorites_parity.py b/.github/scripts/test_favorites_parity.py
+index ed550124..7b629308 100644
+--- a/.github/scripts/test_favorites_parity.py
++++ b/.github/scripts/test_favorites_parity.py
+@@ -78,7 +78,7 @@ menu = read("src/ui/menuitems.cpp")
+ run("fav_action", r'''
+ #include <cassert>
+ #include <vector>
+-enum { FAV_MODE = 5, FAV_KIND_VCD = 1, FAV_KIND_CUE = 2, SFX_CONFIRM = 10, IO_CUSTOM_SIMPLEACTION = 11 };
++enum { FAV_MODE = 5, DISC_MODE = 16, FAV_KIND_VCD = 1, FAV_KIND_CUE = 2, SFX_CONFIRM = 10, IO_CUSTOM_SIMPLEACTION = 11 };
+ enum { _STR_FAV_REMOVE_FAILED, _STR_FAV_REMOVED, _STR_FAV_SAVING, _STR_FAV_SAVE_FAILED, _STR_FAV_SAVED };
+ struct item_list_t { int mode; };
+ struct submenu_item_t { int id, icon_id, text_id; const char *text; bool isFolder, favourited; };
 diff --git a/.github/scripts/test_font_size.py b/.github/scripts/test_font_size.py
 index 75aed4cc..d83dbe2f 100644
 --- a/.github/scripts/test_font_size.py
@@ -42,6 +126,18 @@ index 75aed4cc..d83dbe2f 100644
      for (int i = 0; i < 12; i++) {
          lists[i][0] = (theme_element_t){398, ELEM_TYPE_ITEMS_LIST, &counts[i][0], &lists[i][1]};
          lists[i][1] = (theme_element_t){19, ELEM_TYPE_ITEMS_LIST, &counts[i][1], NULL};
+diff --git a/.github/scripts/test_idle_refresh.py b/.github/scripts/test_idle_refresh.py
+index 42e82237..08c9f12a 100644
+--- a/.github/scripts/test_idle_refresh.py
++++ b/.github/scripts/test_idle_refresh.py
+@@ -23,6 +23,7 @@ bool art, busy;
+ clock_t ticks = 3 * CLOCKS_PER_SEC;
+ #define clock() ticks
+ void udpfsShowPendingNotice() {}
++void discPageFrame() {}
+ bool ioHasPendingRequests() { return busy; }
+ bool cacheHasPendingArt() { return art; }
+ unsigned int bdmGetGeneration() { return generation; }
 diff --git a/.github/scripts/test_igr_hdd_exit.py b/.github/scripts/test_igr_hdd_exit.py
 index 72be5bf7..f26ad044 100644
 --- a/.github/scripts/test_igr_hdd_exit.py
@@ -55,6 +151,26 @@ index 72be5bf7..f26ad044 100644
      assert "config->igrExitEntry = igrExitEntry;" in system
      assert "sbHddPathAlreadyWarned" in supportbase and "sbRememberWarnedHddPath" in supportbase
      missing_block = base_yml[base_yml.index("label: IGR_HDD_DRIVERS_MISSING"):]
+diff --git a/.github/scripts/test_io_queue_trims.py b/.github/scripts/test_io_queue_trims.py
+index 559e04c2..a9c4b312 100644
+--- a/.github/scripts/test_io_queue_trims.py
++++ b/.github/scripts/test_io_queue_trims.py
+@@ -226,6 +226,7 @@ DEFERRED_HARNESS = r'''
+ #define IO_MENU_UPDATE_DEFFERED 2
+ #define APP_MODE 10
+ #define FAV_MODE 11
++#define DISC_MODE 12
+ #define MODE_COUNT 12
+ #define BDM_MODE 2
+ #define BDM_MODE_LAST 9
+@@ -248,6 +249,7 @@ static int bdmLastPassWasPs1Retry(const item_list_t *l) { (void)l; return ps1Ret
+ static int ioPutRequestUnlessWaiting(int type, void *data) { if (type == IO_MENU_UPDATE_DEFFERED && data == &list_support[APP_MODE].support->mode) appsQueued++; return 0; }
+ #define ioPutRequest ioPutRequestUnlessWaiting /* either spelling counts as queuing (--baseline runs) */
+ static void loadFavourites(void) { favLoads++; }
++static void discPageListChanged(void) {}
+ static int guiLocks, deferredCalls, deferredUnlocked;
+ static void guiLock(void) { guiLocks++; }
+ static void guiUnlock(void) { guiLocks--; }
 diff --git a/.github/scripts/test_low_memory_words.py b/.github/scripts/test_low_memory_words.py
 index bdbfee6b..d547c1fb 100644
 --- a/.github/scripts/test_low_memory_words.py
@@ -77,6 +193,125 @@ index bdbfee6b..d547c1fb 100644
  
              for (const char *disc : discs)
                  run(disc, mode, true);
+diff --git a/.github/scripts/test_neutrino_argv_budget.py b/.github/scripts/test_neutrino_argv_budget.py
+index 9e07c8c7..64808160 100644
+--- a/.github/scripts/test_neutrino_argv_budget.py
++++ b/.github/scripts/test_neutrino_argv_budget.py
+@@ -617,10 +617,11 @@ disc_launch = support[support.index("int sbLaunchDiscNeutrino("):]
+ assert disc_launch.index("sbNeutrinoAddHistory(") < disc_launch.index("mmceSendGameID(") < disc_launch.index("deinitEx(")
+ 
+ menu = (root / "src/ui/menusys.cpp").read_text(encoding="utf-8")
+-native = menu.split("if (id == MENU_LAUNCH_PS2_DISC) {", 1)[1].split("} else if (id == MENU_LAUNCH_NEUTRINO_DISC)", 1)[0]
++native = menu.split("void menuLaunchDisc(void)", 1)[1].split("static void menuNeutrinoDisc(void)", 1)[0]
++assert "if (id == MENU_LAUNCH_PS2_DISC) {\n            menuLaunchDisc();\n        } else if (id == MENU_LAUNCH_NEUTRINO_DISC) {\n            menuNeutrinoDisc();" in menu
+ assert "sysLaunchDisc(&guiRenderProbeFrame)" in native
+ assert "sbLaunchDiscNeutrino" not in native and "diaExecuteDialog" not in native
+-opt_in = menu.split("} else if (id == MENU_LAUNCH_NEUTRINO_DISC) {", 1)[1].split("} else if (id == MENU_RANDOM_GAME)", 1)[0]
++opt_in = menu.split("static void menuNeutrinoDisc(void)", 1)[1].split("void menuDiscOptions(void)", 1)[0]
+ assert "if (method == 1 || method == 2)" in opt_in
+ assert "sbLaunchDiscNeutrino(&guiRenderProbeFrame, method == 2)" in opt_in
+ 
+diff --git a/.github/scripts/test_ripps2_all_games.py b/.github/scripts/test_ripps2_all_games.py
+index 23707931..9e7d4eea 100644
+--- a/.github/scripts/test_ripps2_all_games.py
++++ b/.github/scripts/test_ripps2_all_games.py
+@@ -493,7 +493,7 @@ assert 'if (gAllGames)\n        return LIB_VIEW_MIXED;' in libview, 'device page
+ print('ok   L3: All -> PS2 -> PS1 -> APP -> Favourites -> Recent; devices read PS2 and PS1')
+ 
+ opl = (root / 'src/app/opl.cpp').read_text()
+-assert 'if (gFAVStartMode || gAllGames)\n            menuAddHint(&mod->menuItem, _STR_FAV_HINT, R3_ICON);' in opl, 'the R3 hint must show with All Games on'
++assert 'if ((gFAVStartMode || gAllGames) && !disc)\n            menuAddHint(&mod->menuItem, _STR_FAV_HINT, R3_ICON);' in opl, 'the R3 hint must show with All Games on'
+ assert 'if (!gFAVStartMode && !gAllGames) // Favourites and All Games both off' in (root / 'src/ui/menuitems.cpp').read_text(), 'R3 must work with All Games on and Favourites off'
+ assert 'startMode = gAllGames ? START_MODE_AUTO : gFAVStartMode;' in opl
+ assert 'if (gAllGames && list_support[FAV_MODE].support != NULL)\n        bootMode = FAV_MODE;' in opl
+diff --git a/.github/scripts/test_ripps2_game_manage.py b/.github/scripts/test_ripps2_game_manage.py
+index aa293350..e20fb544 100644
+--- a/.github/scripts/test_ripps2_game_manage.py
++++ b/.github/scripts/test_ripps2_game_manage.py
+@@ -45,7 +45,7 @@ program = r'''
+ #include <strings.h>
+ #include <sys/stat.h>
+ #include <errno.h>
+-enum { HDD_MODE = 0, ETH_MODE, APP_MODE, FAV_MODE, HTTP_MODE, MMCE_MODE, MODE_COUNT };
++enum { HDD_MODE = 0, ETH_MODE, APP_MODE, FAV_MODE, HTTP_MODE, MMCE_MODE, DISC_MODE, MODE_COUNT };
+ enum { LIB_VIEW_ISO = 0, LIB_VIEW_PS1, LIB_VIEW_ELF, LIB_VIEW_PS1_ELF };
+ enum { FAV_KIND_ISO = 0, FAV_KIND_VCD, FAV_KIND_CUE, FAV_KIND_ELF };
+ enum { GAME_FORMAT_ISO = 1, GAME_FORMAT_FOLDER = 3 };
+diff --git a/gfx/disc_drive.png b/gfx/disc_drive.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..30f8d38f1e6b3f5502ad22bfa17379ccfed3910c
+GIT binary patch
+literal 757
+zcmeAS@N?(olHy`uVBq!ia0y~yU{C;I4rT@h2A3sW#~2tG4g~mwxH2#>EMLC)`0-0S
+zb{u{7?A`zW|L4wKxpCvZn>Qct+qduAx8Ij9->I*!U%h(W$&**FUcIqv*U4qeHt*PR
+z<i?FBFJ8P~wd((oBNuMmc)D`s)>W&nY}l}8`}V{8_y0eB{NmB0mo8tvdF$5Wj~~C+
+z*RPs2Yvqa+TX*g}a_ZEzlP9m;y7g@4%$f7%t(iIV%=-1aHf`E><;vab*B@TK{P6wz
+zFAPM3o$cKB85kHGN`m}?8UFqK^Ox!0-+wIs{xPwg;TF7f-pila`+P6kS$`IZK3$zF
+zY|bvJI;p9weXJ?zN2PkMqFS@(m$eH61LG1;7srr_xZKItXDv41Y3*0lPH<|UaBtcB
+zb2-)jr{DHxW1e}$d`i5#-6Y+F7^U_Q`=IH*_UYbV_G-i~JbyK|gQ5Ld{ygLBU!Of?
+z|MerXYKi=73$>)!Wxu}a9(uTGo1tcZkD=P4KRo6yWu>w+AGK+2dn>Zh>G4y?{29{<
+zCv7>{{$SDW`vuvPkHoccO#Hh2kL~uIpO;$H*gOa`ul;JaB;x$v&DX2XU7eh<^K8%N
+zU;KAwq^AhXsi{{=7E9Z%-~YDs!tB<cob4h%U+mYqIwj`qq>j)4Mb@r~pXL0PI3!o^
+zGjKb<^~r^JyRKP6Q@_}-{P-umOo@fZrpx5;w8{tD92FmJSnha!4x?t7ox|(@&#l9+
+zT|D%>e}x-YdoSCUzdN_p_r;!NPPcm4z@x9c{ojS=c{8o{R(}fV{rmMRyKV5ktG2TH
+zGOqpaEdF!vzGPvgjQ`*Fe>bYV=$CHV>^tem{QCj(pMNonUHOeMzD$Ds#KO@3+kd_L
+z7B#>A{*V68+bzEbf7<m~wtq&)r|)0twoI_gUv<i*wDy(VdpG?v*<sUe@7v_AU3~b*
+b`m{gxpHGSwEn8x@2NZ*zu6{1-oD!M<Y-N7u
+
+literal 0
+HcmV?d00001
+
+diff --git a/include/appsource.h b/include/appsource.h
+index 49daed2b..446faa80 100644
+--- a/include/appsource.h
++++ b/include/appsource.h
+@@ -57,6 +57,8 @@ public:
+     void appSetResolvedStartup(app_info_t *app);
+     app_info_t *appLookupByStartup(const char *startup);
+     int isReadOnly(item_list_t *itemList, int id); // appIsReadOnly
++    int folder(item_list_t *itemList, int id, char *out, int size); // appFolder
++    void requestRescan() { appForceUpdate = 1; }
+ 
+ private:
+     int appVisibleToMaster(item_list_t *itemList, int id);
+diff --git a/include/appsupport.h b/include/appsupport.h
+index 11ff08d6..1b2388c3 100644
+--- a/include/appsupport.h
++++ b/include/appsupport.h
+@@ -33,6 +33,9 @@ typedef struct
+ 
+ item_list_t *appGetObject(int initOnly);
+ int appIsReadOnly(item_list_t *itemList, int id); // 1 if the app is on a read-only server (no Rename or Delete)
++// The app's own folder ("mass1:/APPS/NAME"): 1, or 0 for an entry of conf_apps.cfg, which has none
++int appFolder(item_list_t *itemList, int id, char *out, int size);
++void appRequestRescan(void); // the next update of the Apps page looks on every drive again
+ // *chosen (when given) is set to 1 when Apps Art Source names a device that is not Off, else 0.
+ int appGetArtMode(const char *startup, int *chosen = NULL);
+ void appLaunchElfPath(const char *path); // the File Manager's Run; returns only when nothing started
+diff --git a/include/bdmsupport.h b/include/bdmsupport.h
+index 726ca5f5..9f1d0101 100644
+--- a/include/bdmsupport.h
++++ b/include/bdmsupport.h
+@@ -157,6 +157,7 @@ int bdmUdpfsServerIpNeedsRestart(void);            // 1 if udpfs_bd is resident
+ int bdmSupportIsUDPBD(const item_list_t *support); // 1 if this support is the UDPBD block device (UDPBD or UDPFS block)
+ int bdmModeIsPCCF(int mode);                       // 1 if this BDM mode slot is the PC CARD CF device
+ int bdmModeIsUSB(int mode);                        // 1 if this BDM mode slot is a USB mass-storage device
++void bdmRequestRescan(int mode);                   // the next update of this BDM page reads its lists again, as after a delete
+ int bdmModeIsATA(int mode);                        // 1 if this BDM mode slot is the internal drive (exFAT/FAT32)
+ int bdmModeIsUDPBD(int mode);                      // 1 if this BDM mode slot is the UDPBD block device
+ int bdmModeIsReadOnly(int mode);                   // 1 if this BDM mode slot does not keep what is written (MODE_FLAG_READ_ONLY)
+diff --git a/include/config.h b/include/config.h
+index 3c4d72e2..ad2e58a7 100644
+--- a/include/config.h
++++ b/include/config.h
+@@ -228,6 +228,7 @@ enum CONFIG_INDEX {
+ #define CONFIG_OPL_MMCE_USE_ALARMS      "mmce_use_alarms"
+ #define CONFIG_OPL_MMCE_PACING_MIGR     "mmce_pacing_migrated"
+ #define CONFIG_OPL_ENABLE_USB           "enable_usb"
++#define CONFIG_OPL_USB_AUTO_MIGR        "usb_auto_migrated"
+ #define CONFIG_OPL_ENABLE_ILINK         "enable_ilink"
+ #define CONFIG_OPL_ENABLE_MX4SIO        "enable_mx4sio"
+ #define CONFIG_OPL_ENABLE_DVR           "enable_dvr"
 diff --git a/include/crossbar.h b/include/crossbar.h
 new file mode 100644
 index 00000000..7a4e862b
@@ -139,6 +374,166 @@ index 92efa9c2..25fe6816 100644
  // Does this game folder actually hold something Ember can mount -- a *.cue, *.bin or *.exe at its
  // top level? Costs ONE directory read, so callers use it on the LAUNCH path only (before deinit,
  // while a dialog can still be drawn) and never on the scan path, where it would be one directory
+diff --git a/include/discpage.h b/include/discpage.h
+new file mode 100644
+index 00000000..2e788f04
+--- /dev/null
++++ b/include/discpage.h
+@@ -0,0 +1,132 @@
++#ifndef __DISCPAGE_H
++#define __DISCPAGE_H
++
++// The Disc page: there while a PS2 disc is in the drive, gone when the tray opens. The decisions are here, on what the
++// drive says at each look, so the host test runs them; the drive, the row and the art are src/sources/discpage.cpp.
++//
++// "No disc" alone never hides the page: an idle drive stops the disc and then says "no disc" with the disc still in it
++// (sysdisc.cpp). Only the tray, or a disc of another kind, does.
++
++#include "include/iosupport.h"
++
++typedef enum {
++    DISC_SEEN_NONE = 0, // no disc, or one that is not turning
++    DISC_SEEN_WORKING,  // still finding out
++    DISC_SEEN_GAME,     // a PS2 CD or DVD
++    DISC_SEEN_OTHER,    // music, a film, a PS1 disc
++} disc_seen_t;
++
++typedef enum {
++    DISC_PAGE_NOTHING = 0,
++    DISC_PAGE_WAKE, // ask the drive to look at what is in it: once, for a disc that was there before RiptOPL
++    DISC_PAGE_READ, // read which game it is, then call discPageRead
++    DISC_PAGE_HIDE,
++} disc_page_do_t;
++
++typedef struct
++{
++    unsigned char state;    // DISC_PAGE_EMPTY and so on, below
++    unsigned char seen;     // the last look
++    unsigned char same;     // looks in a row that said so
++    unsigned char woken;    // DISC_PAGE_WAKE was asked for
++    unsigned char fails;    // reads of this disc that did not work
++    unsigned char recheck;  // the drive started over with the page up: make sure it is the same disc
++    unsigned char shown;    // the page is up
++} disc_page_t;
++
++enum { DISC_PAGE_EMPTY = 0,
++       DISC_PAGE_READING,
++       DISC_PAGE_UP,
++       DISC_PAGE_IGNORED }; // a disc with no page: nothing more until the tray opens
++
++#define DISC_PAGE_STEADY 2  // looks that must agree
++#define DISC_PAGE_GONE   10 // looks at "no disc" after the drive started over
++#define DISC_PAGE_TRIES  3
++
++static inline int discPageGone(disc_page_t *p)
++{
++    const int was = p->shown;
++
++    p->state = DISC_PAGE_EMPTY;
++    p->fails = p->recheck = p->shown = 0;
++    return was ? DISC_PAGE_HIDE : DISC_PAGE_NOTHING;
++}
++
++// One look. trayMoved: it is open now, or was since the last look.
++static inline int discPageLook(disc_page_t *p, int seen, int trayMoved)
++{
++    if (trayMoved) {
++        p->seen = DISC_SEEN_NONE;
++        p->same = 0;
++        p->woken = 1; // the drive looks by itself when the tray closes
++        return discPageGone(p);
++    }
++    p->same = seen == p->seen ? (p->same < 255 ? p->same + 1 : 255) : 1;
++    p->seen = seen;
++
++    switch (p->state) {
++        case DISC_PAGE_EMPTY:
++            if (seen == DISC_SEEN_WORKING)
++                p->woken = 1;
++            if (p->same < DISC_PAGE_STEADY)
++                return DISC_PAGE_NOTHING;
++            if (seen == DISC_SEEN_GAME) {
++                p->state = DISC_PAGE_READING;
++                return DISC_PAGE_READ;
++            }
++            if (seen == DISC_SEEN_OTHER)
++                p->state = DISC_PAGE_IGNORED;
++            if (seen == DISC_SEEN_NONE && !p->woken) {
++                p->woken = 1;
++                return DISC_PAGE_WAKE;
++            }
++            return DISC_PAGE_NOTHING;
++        case DISC_PAGE_UP:
++            if (seen == DISC_SEEN_WORKING)
++                p->recheck = 1;
++            if (p->same < DISC_PAGE_STEADY)
++                return DISC_PAGE_NOTHING;
++            if (seen == DISC_SEEN_OTHER) {
++                const int act = discPageGone(p);
++                p->state = DISC_PAGE_IGNORED;
++                return act;
++            }
++            if (p->recheck && seen == DISC_SEEN_GAME) {
++                p->recheck = 0;
++                p->state = DISC_PAGE_READING;
++                return DISC_PAGE_READ;
++            }
++            if (p->recheck && seen == DISC_SEEN_NONE && p->same >= DISC_PAGE_GONE)
++                return discPageGone(p);
++            return DISC_PAGE_NOTHING;
++        default:
++            return DISC_PAGE_NOTHING;
++    }
++}
++
++// The read is over. When it worked the page is up; the caller shows the game it read.
++static inline int discPageRead(disc_page_t *p, int ok)
++{
++    if (ok) {
++        p->state = DISC_PAGE_UP;
++        p->fails = 0;
++        p->shown = 1;
++        return DISC_PAGE_NOTHING;
++    }
++    const int fails = p->fails + 1;
++    const int act = discPageGone(p);
++    p->fails = fails;
++    p->same = 0;
++    if (fails >= DISC_PAGE_TRIES)
++        p->state = DISC_PAGE_IGNORED;
++    return act;
++}
++
++#ifndef DISCPAGE_HOST_TEST
++item_list_t *discPageObject(void);
++void discPageInit(void);        // after the other pages: adds it, hidden
++void discPageFrame(void);       // each menu frame: looks at the drive now and then
++void discPageListChanged(void); // another page's games changed: one of them can name the disc
++#endif
++
++#endif
+diff --git a/include/filemgr.h b/include/filemgr.h
+index f196c992..46c0f448 100644
+--- a/include/filemgr.h
++++ b/include/filemgr.h
+@@ -24,6 +24,7 @@ enum {
+     FM_ERR_DELETE, // something could not be removed
+     FM_ERR_DEEP,   // folders nested deeper than FM_DEPTH
+     FM_ERR_MEMORY, // no buffer
++    FM_ERR_STOPPED, // fmStop
+ };
+ 
+ #define FM_DEPTH 16 // folder levels a copy or delete goes down
+@@ -64,6 +65,9 @@ typedef void (*fm_progress_t)(const char *name, unsigned long long done, unsigne
+ // cut-short copy is never left looking whole. 1 on success.
+ int fmCopy(const char *src, int isDir, const char *dstDir, fm_progress_t progress);
+ 
++// From a progress function: the copy ends there as a failed one does (FM_ERR_STOPPED)
++void fmStop(void);
++
+ // Moves src into dstDir: a rename on the same device, else a copy and, only once the whole copy is made, the
+ // source removed. 1 on success.
+ int fmMove(const char *src, int isDir, const char *dstDir, fm_progress_t progress);
 diff --git a/include/fntsys.h b/include/fntsys.h
 index 3b5b73e6..42a37295 100644
 --- a/include/fntsys.h
@@ -176,6 +571,121 @@ index 96f2314c..805bf125 100644
      // ONE LOCK FOR ALL FONT STATE (see the long note on lock() in fntsys.cpp).
      s32 semaId_ = 0;
  };
+diff --git a/include/gamemanage.h b/include/gamemanage.h
+index 327915c7..f269dcd7 100644
+--- a/include/gamemanage.h
++++ b/include/gamemanage.h
+@@ -98,6 +98,8 @@ typedef struct
+ 
+ // Fills plan for a PS2 game row of a device page. 0 when the row is not a game this can delete.
+ int gmPlanDelete(item_list_t *support, int id, gm_delete_plan_t *plan);
++// Only the art files of this game under that prefix.
++void gmListArt(gm_delete_plan_t *plan, const char *prefix, const char *startup);
+ // Removes the planned extras; returns how many could not be removed.
+ int gmDeleteExtras(const gm_delete_plan_t *plan);
+ 
+diff --git a/include/guifilemgr.h b/include/guifilemgr.h
+index 69c34ca0..6d497f36 100644
+--- a/include/guifilemgr.h
++++ b/include/guifilemgr.h
+@@ -27,5 +27,6 @@ enum {
+ };
+ 
+ void guiShowFileManager(void);
++int guiFileErrorText(int err); // an FM_ERR_ code's words, as a string id
+ 
+ #endif
+diff --git a/include/guistore.h b/include/guistore.h
+new file mode 100644
+index 00000000..ba1d799f
+--- /dev/null
++++ b/include/guistore.h
+@@ -0,0 +1,33 @@
++#ifndef __GUISTORE_H
++#define __GUISTORE_H
++
++// Store on the internal drive: a game, PS1 game or app from USB, a memory card's SD card and the like, or the PS2 disc
++// in the drive, copied to the internal exFAT drive. See src/ui/guistore.cpp.
++
++#include "include/iosupport.h"
++#include "include/supportbase.h"
++
++typedef struct
++{
++    int destMode;        // the internal drive's page
++    int isDir;           // a folder (an app, an Ember game), else one file
++    char name[48];       // for the messages
++    char src[256];       // the file (a split game's first part), or the folder
++    char dstDir[160];    // "mass0:/DVD"
++    char dstName[200];   // the file's name there; a folder keeps its own
++    base_game_info_t game; // PS2 games: how a split game's parts are named
++    char prefix[160];    // the source page's, or "" for one that is no PS2 game
++    char dstPrefix[160]; // PS2 games: where ART is
++} store_plan_t;
++
++// 1 when the menu of this row can offer it: another drive's game or app, and an internal drive to put it on. No I/O.
++int storeOffered(item_list_t *support, int id);
++// Fills plan for the row. The caller has paused the I/O worker (menuRowBeginEdit), so the list holds still.
++int storePlan(item_list_t *support, int id, store_plan_t *plan);
++// Asks, copies with a bar that can be stopped, and says how it went.
++void guiStoreRow(const store_plan_t *plan);
++
++// Start menu
++void guiStoreDisc(void);
++
++#endif
+diff --git a/include/hiddenpage.h b/include/hiddenpage.h
+new file mode 100644
+index 00000000..b1f86f0f
+--- /dev/null
++++ b/include/hiddenpage.h
+@@ -0,0 +1,21 @@
++#ifndef __HIDDENPAGE_H
++#define __HIDDENPAGE_H
++
++// Leave a page whose drive is gone. A page also hides for a poll or two during a settings apply or a stall and comes
++// back (#806), and at start-up until its drive answers, so only frames with an idle IO worker count: about 3 s of them.
++#define HIDDEN_PAGE_FRAMES 180
++
++// Call once a frame. 1: go to a page that is shown.
++static inline int hiddenPageLeave(int *frames, int hidden, int busy)
++{
++    if (!hidden) {
++        *frames = 0;
++        return 0;
++    }
++    if (busy || ++*frames < HIDDEN_PAGE_FRAMES)
++        return 0;
++    *frames = 0; // nothing else may be shown either: look again in 3 s
++    return 1;
++}
++
++#endif
+diff --git a/include/iosupport.h b/include/iosupport.h
+index 89756ac1..cef8a7ad 100644
+--- a/include/iosupport.h
++++ b/include/iosupport.h
+@@ -24,6 +24,7 @@ enum IO_MODES {
+     UDPFS_MODE, // reserved (item 6); appended last so existing mode values don't shift
+     HTTP_MODE,  // games.csv catalog + byte-range ISO reads; appended for the same reason
+     MMCE_MODE1, // mmce1: (Slot 2); appended last so existing mode values don't shift
++    DISC_MODE,  // the PS2 disc in the drive (discpage.cpp); appended for the same reason
+ 
+     MODE_COUNT
+ };
+diff --git a/include/menusys.h b/include/menusys.h
+index 7a33bf24..24b38310 100644
+--- a/include/menusys.h
++++ b/include/menusys.h
+@@ -137,6 +137,8 @@ void menuInitAppMenu(void);
+ void menuInitVcdMenu(int isEmber, int readOnly); // isEmber: the row launches through Ember (adds Ember Game Settings);
+                                                  // readOnly: the row is on a read-only server (no Rename or Ember settings)
+ 
++void menuLaunchDisc(void);  // the disc in the drive, as Start > Launch PS2 Disc
++void menuDiscOptions(void); // the Disc page's Triangle
+ void menuAppendItem(menu_item_t *item);
+ 
+ void submenuRebuildCache(submenu_list_t *submenu);
 diff --git a/include/oplint.h b/include/oplint.h
 index aea45327..19f0286b 100644
 --- a/include/oplint.h
@@ -219,6 +729,96 @@ index 00000000..4b40a829
 +int selfEmberExitPath(char *out, int size, const char *devPrefix); // Ember's exit path
 +
 +#endif
+diff --git a/include/storefile.h b/include/storefile.h
+new file mode 100644
+index 00000000..b857da9d
+--- /dev/null
++++ b/include/storefile.h
+@@ -0,0 +1,64 @@
++#ifndef __STOREFILE_H
++#define __STOREFILE_H
++
++// Store on the internal drive: writes one big file (a game image) from a disc, another drive or a memory card, and
++// works out how much of a disc to read. Plain file I/O and arithmetic, so the host test runs both; the menus' side is
++// ui/guistore.cpp.
++
++#include "include/filemgr.h" // the FM_ERR_ codes
++
++typedef unsigned int store_u32;
++
++// Up to len bytes into buf: how many, 0 at the end, below 0 when it cannot be read
++typedef int (*store_read_t)(void *ctx, void *buf, int len);
++// 0 stops the copy
++typedef int (*store_progress_t)(unsigned long long done, unsigned long long total);
++
++#define STORE_BUFFER (256 * 1024) // a whole number of disc sectors
++#define STORE_PART   ".part"      // the name's ending until the file is whole: no list shows such a file
++
++// Writes what read gives to dst. The file has dst's name only once all of it is there and its size was read back; until
++// then it is dst + STORE_PART, which goes again on any failure. A dst already there is refused, never replaced. size is
++// what read will give, or 0 when that is not known. FM_OK, or an FM_ERR_ code.
++int storeStream(store_read_t read, void *ctx, unsigned long long size, const char *dst, store_progress_t progress);
++
++// Makes every folder of path that is not there yet ("mass0:/A/B" -> A, then B). 1 when path is there at the end.
++int storeMakeDirs(const char *path);
++
++// 1 if name can be a game's file name on an exFAT or FAT drive, leaving room for ".iso" and STORE_PART
++int storeNameOk(const char *name);
++
++// ---- discs ----
++
++#define DISC_SECTOR   2048
++#define DISC_TOC_SIZE 2112 // what sceCdGetToc writes for a DVD, rounded up to its 32-byte steps
++
++typedef struct
++{
++    store_u32 need;   // sectors that must be read: the file system, on both layers
++    store_u32 want;   // sectors the image gets: what is pressed on the disc after that, too
++    store_u32 layer1; // where layer 1 starts, or 0
++} disc_layout_t;
++
++// Sectors from lba on into buf: 0 when read
++typedef int (*disc_read_t)(void *ctx, store_u32 lba, store_u32 count, void *buf);
++
++// The layout of a PS2 CD or DVD, from its volume descriptor and its table of contents (toc, or NULL when the drive gave
++// none). A disc whose table says two layers but whose second one does not answer is refused, not stored by half. buf
++// takes one sector. 1 when known.
++int discLayout(disc_read_t read, void *ctx, int dvd, const unsigned char *toc, void *buf, disc_layout_t *out);
++
++typedef struct
++{
++    disc_read_t read;
++    void *ctx;
++    disc_layout_t layout;
++    store_u32 at;
++    int endGone; // the drive cannot read past the file system on this disc: zeros from here
++} disc_image_t;
++
++// A store_read_t over a disc_image_t: the disc's sectors in order. A sector the file system needs has to be read;
++// unreadable ones after it, which no file is in, become zeros.
++int discImageRead(void *image, void *buf, int len);
++
++#endif
+diff --git a/include/textures.h b/include/textures.h
+index f9498e82..420f031a 100644
+--- a/include/textures.h
++++ b/include/textures.h
+@@ -43,6 +43,7 @@ enum INTERNAL_TEXTURE {
+     L3_ICON,     // re-enabled for the VCD "L3 = toggle VCD view" hint
+     R3_ICON,     // re-enabled for the Favourites "R3 = Favourite" hint
+     FAV_ICON,    // Favourites tab icon
++    DISC_ICON,   // Disc page icon (theme override "disc_drive")
+     FAV_MARK,    // star drawn next to favourited items
+     SETTINGS_BG, // optional settings/menu background (use_settings_bg theme flag; see guiDrawBGSettings)
+     COVER_DEFAULT,
+@@ -162,6 +163,7 @@ static inline int texNewerThanStockOpl(int texId)
+         case UDP_ICON:
+         case UDPFS_ICON:
+         case FAV_ICON:
++        case DISC_ICON:
+         case FAV_MARK:
+             return 1;
+         default:
 diff --git a/include/themeint.h b/include/themeint.h
 index 938208f1..1f3450c4 100644
 --- a/include/themeint.h
@@ -281,8 +881,28 @@ index 12ff050b..035a19a8 100644
  // Forward declaration: an element carries a back-pointer to the family it was parsed into (see
  // theme_element_t::family), and theme_elems_t itself is defined below, after the element.
  struct theme_elems;
+diff --git a/include/titlelist.h b/include/titlelist.h
+new file mode 100644
+index 00000000..4db5872a
+--- /dev/null
++++ b/include/titlelist.h
+@@ -0,0 +1,14 @@
++#ifndef __TITLELIST_H
++#define __TITLELIST_H
++
++// titles.txt: a PS2 game's name by its disc ID. One "SLUS_203.12 Name" line each, sorted by ID, plain ASCII. It lies
++// beside this ELF, or in RiptOPL's app folder on a drive; without it a disc goes by its ID.
++
++// The name with this ID in the file at path: 1, else 0. A few short reads, whatever the file's size.
++int titleFind(const char *path, const char *id, char *out, int size);
++// name as a game's file name: what a FAT or exFAT name cannot hold is replaced or left out. "" when nothing is left.
++void titleFileName(const char *name, char *out, int size);
++// titleFind in every place the file can be. Drive I/O: on the I/O worker only.
++int titleLookup(const char *id, char *out, int size);
++
++#endif
 diff --git a/lng/tmpl/_base.yml b/lng/tmpl/_base.yml
-index b549ff58..cebe52f4 100644
+index b549ff58..6ea9d71e 100644
 --- a/lng/tmpl/_base.yml
 +++ b/lng/tmpl/_base.yml
 @@ -305,7 +305,7 @@ gui_strings:
@@ -294,8 +914,52 @@ index b549ff58..cebe52f4 100644
  - label: HINT_SPINDOWN
    string: Value in minute(s), 0 to disable spin down.
  - label: HDD_SPINDOWN
+@@ -3288,3 +3288,43 @@ gui_strings:
+   string: "Experimental. On: this game can use the network adapter for its own online play while it runs over UDPFS on the OPL core. Off: it finds no network adapter. Default follows Settings > Network > Server."
+ - label: HINT_ONLINE_PLAY_GLOBAL
+   string: "Experimental. On: UDPFS games on the OPL core can use the network adapter for their own online play, which takes some IOP memory. Off: they find no network adapter. Each game can choose for itself."
++- comment: Start menu entry. Copies the PS2 disc in the drive to the internal (exFAT) hard drive or SSD as a game.
++  label: STORE_DISC
++  string: Store PS2 Disc
++- comment: Triangle menu of a game or app on USB, a memory card's SD card and the like. Copies it to the internal hard drive or SSD.
++  label: STORE_ITEM
++  string: Store on Internal Drive
++- comment: Asked before the copy. The game's name, then its size.
++  label: STORE_ASK
++  string: "Store %s (%s) on the internal drive? The original stays where it is."
++- comment: The game's name, its size, and the free space.
++  label: STORE_NO_ROOM
++  string: "%s needs %s, but the internal drive has only %s free."
++- label: STORE_NO_DRIVE
++  string: "No internal exFAT drive is ready to store on."
++- comment: While the size is found out. The game's name.
++  label: STORE_LOOKING
++  string: "Checking %s..."
++- comment: While it copies. The game's name. The percent done is on the next line.
++  label: STORE_COPYING
++  string: "Storing %s..."
++- comment: Follows the percent done.
++  label: STORE_MINUTES_LEFT
++  string: "about %d min left"
++- comment: After Cancel, until the drive has finished its last step.
++  label: STORE_STOPPING
++  string: "Stopping..."
++- label: STORE_STOPPED
++  string: "Stopped. Nothing was stored."
++- comment: The game's name.
++  label: STORE_DONE
++  string: "%s is on the internal drive."
++- comment: Store Disc, when the internal drive has a game with the same ID already. That game's name.
++  label: STORE_AGAIN
++  string: "This disc is already on the internal drive as %s. Store it again?"
++- comment: Store Disc, before the copy. The game's name (or the disc's ID), then its size. The keyboard opens next, with that name in it.
++  label: STORE_ASK_DISC
++  string: "Store %s (%s) on the internal drive? Next, you can change its name."
++- comment: The page of the PS2 disc in the drive, there while a disc is in.
++  label: DISC_PAGE
++  string: Disc
 diff --git a/ps2.yaml b/ps2.yaml
-index c58c8220..9fc782d7 100644
+index c58c8220..ab13189f 100644
 --- a/ps2.yaml
 +++ b/ps2.yaml
 @@ -659,7 +659,7 @@ targets:
@@ -303,12 +967,119 @@ index c58c8220..9fc782d7 100644
    - name: riptopl
      type: ee
 -    sources: [src/platform/diaglog.cpp, src/ui/menuwatch.cpp, src/core/pad.cpp, src/core/xparam.cpp, src/gfx/fntsys.cpp, src/gfx/textshape.cpp, src/core/diagsave.cpp, src/ui/drivestatus.cpp, src/core/filemgr.cpp, src/ui/guifilemgr.cpp, src/gfx/renderman.cpp, src/gfx/texmanager.cpp, src/ui/menusys.cpp, src/core/OSDHistory.cpp, src/platform/system.cpp, src/platform/sysvmc.cpp, src/platform/sysneutrino.cpp, src/platform/drivefile.cpp, src/platform/sysdisc.cpp, src/platform/elfldr_noreset.cpp, src/platform/igrhdd.cpp, src/core/lang.cpp, src/core/lang_internal.c, src/core/config.cpp, src/platform/hdd.cpp, src/ui/dialogs.cpp, src/sources/favsupport.cpp, src/sources/gamemanage.cpp, src/ui/dia.cpp, src/ui/diaeditors.cpp, src/ui/diaitems.cpp, src/platform/ioman.cpp, src/gfx/texcache.cpp, src/gfx/artload.cpp, src/gfx/artqueue.cpp, src/gfx/artworker.cpp, src/gfx/themes.cpp, src/gfx/themeviews.cpp, src/gfx/themeelems.cpp, src/gfx/coverflow.cpp, src/gfx/psbbnflow.cpp, src/gfx/grid.cpp, src/gfx/coverglide.cpp, src/gfx/saveicon.cpp, src/sources/supportbase.cpp, src/sources/bdmsupport.cpp, src/sources/bdmlaunch.cpp, src/sources/retroplore.cpp, src/sources/bdmdevices.cpp, src/sources/bdmboot.cpp, src/sources/netsupport.cpp, src/sources/ethsupport.cpp, src/sources/nettime.cpp, src/sources/clocksync.cpp, src/platform/httpcatalog.cpp, src/sources/httpsupport.cpp, src/sources/gamesource.cpp, src/sources/udpfssupport.cpp, src/sources/hddsupport.cpp, src/sources/vmcrebuild.cpp, src/platform/zso.c, src/platform/lz4.c, src/platform/launchdiag.cpp, src/sources/appsupport.cpp, src/sources/mmcesupport.cpp, src/gfx/artindex.cpp, src/sources/vcdsupport.cpp, src/sources/cuesupport.cpp, src/ui/libview.cpp, src/ui/cfgtitle.cpp, src/sources/retrogem.cpp, src/sources/folderbrowse.cpp, src/ui/gui.cpp, src/ui/guilaunch.cpp, src/ui/guisettings.cpp, src/ui/settingsnav.cpp, src/ui/guiqueue.cpp, src/ui/guiboot.cpp, src/ui/guinotify.cpp, src/ui/guiscreens.cpp, src/ui/guiframe.cpp, src/ui/guioverlay.cpp, src/ui/guisplash.cpp, src/ui/guimodal.cpp, src/ui/guiwait.cpp, src/ui/guigameid.cpp, src/gfx/plasma.cpp, src/gfx/ambient.cpp, src/gfx/uidraw.cpp, src/ui/guigame.cpp, src/core/vmc_groups.cpp, src/core/vmcsaves.cpp, src/gfx/textures.cpp, src/platform/new.cpp, src/app/opl.cpp, src/ui/menuitems.cpp, src/sources/appscan.cpp, src/app/settingsio.cpp, src/app/lwnbdctl.cpp, src/app/autolaunch.cpp, src/core/settings.cpp, src/core/riptlite.cpp, src/app/host.cpp, src/gfx/atlas.cpp, src/platform/nbns.cpp, src/platform/httpclient.cpp, src/core/gsm.cpp, src/core/cheatman.cpp, src/core/pnach.cpp, src/sources/pnachload.cpp, src/core/cheatconfig.cpp, src/core/sound.cpp, src/core/sfx.cpp, src/core/bgm.cpp, src/platform/ps2cnf.cpp, src/platform/tar.cpp, src/platform/ioprp.cpp, src/platform/util.cpp, modules/network/ps2ips/ps2ipc.c, "asm/*.c"]
-+    sources: [src/platform/diaglog.cpp, src/ui/menuwatch.cpp, src/core/pad.cpp, src/core/xparam.cpp, src/gfx/fntsys.cpp, src/gfx/textshape.cpp, src/core/diagsave.cpp, src/ui/drivestatus.cpp, src/core/filemgr.cpp, src/ui/guifilemgr.cpp, src/gfx/renderman.cpp, src/gfx/texmanager.cpp, src/ui/menusys.cpp, src/core/OSDHistory.cpp, src/platform/system.cpp, src/platform/sysvmc.cpp, src/platform/sysneutrino.cpp, src/platform/drivefile.cpp, src/platform/sysdisc.cpp, src/platform/elfldr_noreset.cpp, src/platform/igrhdd.cpp, src/platform/selfpath.cpp, src/core/lang.cpp, src/core/lang_internal.c, src/core/config.cpp, src/platform/hdd.cpp, src/ui/dialogs.cpp, src/sources/favsupport.cpp, src/sources/gamemanage.cpp, src/ui/dia.cpp, src/ui/diaeditors.cpp, src/ui/diaitems.cpp, src/platform/ioman.cpp, src/gfx/texcache.cpp, src/gfx/artload.cpp, src/gfx/artqueue.cpp, src/gfx/artworker.cpp, src/gfx/themes.cpp, src/gfx/themeviews.cpp, src/gfx/themeelems.cpp, src/gfx/coverflow.cpp, src/gfx/psbbnflow.cpp, src/gfx/grid.cpp, src/gfx/coverglide.cpp, src/gfx/crossbar.cpp, src/gfx/saveicon.cpp, src/sources/supportbase.cpp, src/sources/bdmsupport.cpp, src/sources/bdmlaunch.cpp, src/sources/retroplore.cpp, src/sources/bdmdevices.cpp, src/sources/bdmboot.cpp, src/sources/netsupport.cpp, src/sources/ethsupport.cpp, src/sources/nettime.cpp, src/sources/clocksync.cpp, src/platform/httpcatalog.cpp, src/sources/httpsupport.cpp, src/sources/gamesource.cpp, src/sources/udpfssupport.cpp, src/sources/hddsupport.cpp, src/sources/vmcrebuild.cpp, src/platform/zso.c, src/platform/lz4.c, src/platform/launchdiag.cpp, src/sources/appsupport.cpp, src/sources/mmcesupport.cpp, src/gfx/artindex.cpp, src/sources/vcdsupport.cpp, src/sources/cuesupport.cpp, src/ui/libview.cpp, src/ui/cfgtitle.cpp, src/sources/retrogem.cpp, src/sources/folderbrowse.cpp, src/ui/gui.cpp, src/ui/guilaunch.cpp, src/ui/guisettings.cpp, src/ui/settingsnav.cpp, src/ui/guiqueue.cpp, src/ui/guiboot.cpp, src/ui/guinotify.cpp, src/ui/guiscreens.cpp, src/ui/guiframe.cpp, src/ui/guioverlay.cpp, src/ui/guisplash.cpp, src/ui/guimodal.cpp, src/ui/guiwait.cpp, src/ui/guigameid.cpp, src/gfx/plasma.cpp, src/gfx/ambient.cpp, src/gfx/uidraw.cpp, src/ui/guigame.cpp, src/core/vmc_groups.cpp, src/core/vmcsaves.cpp, src/gfx/textures.cpp, src/platform/new.cpp, src/app/opl.cpp, src/ui/menuitems.cpp, src/sources/appscan.cpp, src/app/settingsio.cpp, src/app/lwnbdctl.cpp, src/app/autolaunch.cpp, src/core/settings.cpp, src/core/riptlite.cpp, src/app/host.cpp, src/gfx/atlas.cpp, src/platform/nbns.cpp, src/platform/httpclient.cpp, src/core/gsm.cpp, src/core/cheatman.cpp, src/core/pnach.cpp, src/sources/pnachload.cpp, src/core/cheatconfig.cpp, src/core/sound.cpp, src/core/sfx.cpp, src/core/bgm.cpp, src/platform/ps2cnf.cpp, src/platform/tar.cpp, src/platform/ioprp.cpp, src/platform/util.cpp, modules/network/ps2ips/ps2ipc.c, "asm/*.c"]
++    sources: [src/platform/diaglog.cpp, src/ui/menuwatch.cpp, src/core/pad.cpp, src/core/xparam.cpp, src/gfx/fntsys.cpp, src/gfx/textshape.cpp, src/core/diagsave.cpp, src/ui/drivestatus.cpp, src/core/filemgr.cpp, src/core/storefile.cpp, src/core/titlelist.cpp, src/ui/guistore.cpp, src/ui/guifilemgr.cpp, src/gfx/renderman.cpp, src/gfx/texmanager.cpp, src/ui/menusys.cpp, src/core/OSDHistory.cpp, src/platform/system.cpp, src/platform/sysvmc.cpp, src/platform/sysneutrino.cpp, src/platform/drivefile.cpp, src/platform/sysdisc.cpp, src/platform/elfldr_noreset.cpp, src/platform/igrhdd.cpp, src/platform/selfpath.cpp, src/core/lang.cpp, src/core/lang_internal.c, src/core/config.cpp, src/platform/hdd.cpp, src/ui/dialogs.cpp, src/sources/favsupport.cpp, src/sources/gamemanage.cpp, src/ui/dia.cpp, src/ui/diaeditors.cpp, src/ui/diaitems.cpp, src/platform/ioman.cpp, src/gfx/texcache.cpp, src/gfx/artload.cpp, src/gfx/artqueue.cpp, src/gfx/artworker.cpp, src/gfx/themes.cpp, src/gfx/themeviews.cpp, src/gfx/themeelems.cpp, src/gfx/coverflow.cpp, src/gfx/psbbnflow.cpp, src/gfx/grid.cpp, src/gfx/coverglide.cpp, src/gfx/crossbar.cpp, src/gfx/saveicon.cpp, src/sources/supportbase.cpp, src/sources/bdmsupport.cpp, src/sources/bdmlaunch.cpp, src/sources/retroplore.cpp, src/sources/bdmdevices.cpp, src/sources/bdmboot.cpp, src/sources/netsupport.cpp, src/sources/ethsupport.cpp, src/sources/nettime.cpp, src/sources/clocksync.cpp, src/platform/httpcatalog.cpp, src/sources/httpsupport.cpp, src/sources/gamesource.cpp, src/sources/udpfssupport.cpp, src/sources/hddsupport.cpp, src/sources/vmcrebuild.cpp, src/platform/zso.c, src/platform/lz4.c, src/platform/launchdiag.cpp, src/sources/appsupport.cpp, src/sources/mmcesupport.cpp, src/gfx/artindex.cpp, src/sources/vcdsupport.cpp, src/sources/cuesupport.cpp, src/ui/libview.cpp, src/ui/cfgtitle.cpp, src/sources/retrogem.cpp, src/sources/folderbrowse.cpp, src/sources/discpage.cpp, src/ui/gui.cpp, src/ui/guilaunch.cpp, src/ui/guisettings.cpp, src/ui/settingsnav.cpp, src/ui/guiqueue.cpp, src/ui/guiboot.cpp, src/ui/guinotify.cpp, src/ui/guiscreens.cpp, src/ui/guiframe.cpp, src/ui/guioverlay.cpp, src/ui/guisplash.cpp, src/ui/guimodal.cpp, src/ui/guiwait.cpp, src/ui/guigameid.cpp, src/gfx/plasma.cpp, src/gfx/ambient.cpp, src/gfx/uidraw.cpp, src/ui/guigame.cpp, src/core/vmc_groups.cpp, src/core/vmcsaves.cpp, src/gfx/textures.cpp, src/platform/new.cpp, src/app/opl.cpp, src/ui/menuitems.cpp, src/sources/appscan.cpp, src/app/settingsio.cpp, src/app/lwnbdctl.cpp, src/app/autolaunch.cpp, src/core/settings.cpp, src/core/riptlite.cpp, src/app/host.cpp, src/gfx/atlas.cpp, src/platform/nbns.cpp, src/platform/httpclient.cpp, src/core/gsm.cpp, src/core/cheatman.cpp, src/core/pnach.cpp, src/sources/pnachload.cpp, src/core/cheatconfig.cpp, src/core/sound.cpp, src/core/sfx.cpp, src/core/bgm.cpp, src/platform/ps2cnf.cpp, src/platform/tar.cpp, src/platform/ioprp.cpp, src/platform/util.cpp, modules/network/ps2ips/ps2ipc.c, "asm/*.c"]
      include_dirs: [., asm, include, modules/iopcore/common, modules/network/common, modules/hdd/common, modules/ds34bt/ee, modules/ds34usb/ee]
      headers: [kernel, cdvd, filexio, mc, poweroff, patches, vux, ps2ips, ps2ip, pad, netman, gskit, dmakit, freetype, z, audio, audsrv-compat, ogg, vorbis, debug]
      defines: [GSM_1080P, PADEMU, IGR_MENU]
+diff --git a/src/app/opl.cpp b/src/app/opl.cpp
+index 1c656279..9c979917 100644
+--- a/src/app/opl.cpp
++++ b/src/app/opl.cpp
+@@ -47,6 +47,7 @@
+ #include "include/favsupport.h"
+ #include "include/gamemanage.h"   // Hide Game and Delete everything (RIPPS2)
+ #include "include/folderbrowse.h" // folderDepth -- favourites suppression inside subfolders
++#include "include/discpage.h"
+ #include "include/mmcesupport.h"  // mmceLoadModules() -- MMCE boot branch of resolveBootDirToMass
+ #include "include/tar.h"          // tarInvalidate -- re-arm the .tar probe on a settings apply
+ #include "include/vcdsupport.h"
+@@ -414,16 +415,17 @@ void moduleUpdateMenuInternal(opl_io_module_t *mod, int themeChanged, int langCh
+     else {
+         menuAddHint(&mod->menuItem, _STR_RUN, gSelectButton == KEY_CIRCLE ? CIRCLE_ICON : CROSS_ICON);
+ 
+-        if (gTheme->infoElems.first)
++        const bool disc = mod->support->mode == DISC_MODE; // no info screen, no favourite
++        if (gTheme->infoElems.first && !disc)
+             menuAddHint(&mod->menuItem, _STR_INFO, SQUARE_ICON);
+ 
+         unsigned char flags = (mod->support->mode == FAV_MODE) ? favGetFlags(mod->support) : mod->support->flags;
+-        if (!(flags & MODE_FLAG_NO_COMPAT) || gEnableWrite)
++        if (!(flags & MODE_FLAG_NO_COMPAT) || gEnableWrite || disc)
+             menuAddHint(&mod->menuItem, _STR_OPTIONS, TRIANGLE_ICON);
+ 
+         menuAddHint(&mod->menuItem, _STR_REFRESH, SELECT_ICON);
+ 
+-        if (gFAVStartMode || gAllGames)
++        if ((gFAVStartMode || gAllGames) && !disc)
+             menuAddHint(&mod->menuItem, _STR_FAV_HINT, R3_ICON);
+ 
+         if (libViewRingUsable(mod->support->mode) || thmCanCycleView())
+@@ -532,6 +534,8 @@ void initSupport(item_list_t *itemList, int mode, int force_reinit)
+         startMode = (gNetworkProtocol == NET_PROTO_HTTP) ? gNetStartMode : START_MODE_DISABLED;
+     else if (isMmceMode(mode))
+         startMode = gMMCEStartMode;
++    else if (mode == DISC_MODE)
++        startMode = START_MODE_AUTO; // discPageInit hides it until there is a disc
+ 
+     if (startMode) {
+         if (!mod->support) {
+@@ -635,6 +639,8 @@ void initAllSupport(int force_reinit)
+         diagLog("boot: MMCE start stage done (enabled drivers may still be loading in the background)");
+ 
+ #endif
++    initSupport(discPageObject(), DISC_MODE, force_reinit);
++    discPageInit();
+     if (gMMCEEnableGameID && !gBootInProgress)
+         mmceArmGameIDTransport();
+ 
+@@ -943,7 +949,7 @@ static void updateMenuFromGameList(opl_io_module_t *mdl)
+                             gup->submenu.selected = 1;
+                         } else if (!keepCursor && gRememberLastPlayed && temp && strcmp(temp, st) == 0) {
+                             gup->submenu.selected = 1;
+-                            gup->submenu.autoStart = 1;
++                            gup->submenu.autoStart = mdl->support->mode != DISC_MODE; // the drive copy starts, not the disc
+                         }
+                     }
+                 }
+@@ -996,7 +1002,7 @@ void menuDeferredUpdate(void *data)
+         // A BDM PS1 retry pass (only the PS1 folders re-read) cannot change APPS either. Without this,
+         // each retry -- up to BDM_PS1_SCAN_RETRY_MAX per device -- re-walked every device's APPS folder.
+         int ps1RetryOnly = (curMode >= BDM_MODE && curMode <= BDM_MODE_LAST && bdmLastPassWasPs1Retry(mod->support));
+-        if (curMode != APP_MODE && curMode != FAV_MODE && !viewFlip && !ps1RetryOnly) {
++        if (curMode != APP_MODE && curMode != FAV_MODE && curMode != DISC_MODE && !viewFlip && !ps1RetryOnly) {
+             gShouldAppsUpdate = 1;
+ 
+             // ...and SCHEDULE the pass that consumes that flag. Raising it is not enough: APPS has
+@@ -1028,7 +1034,9 @@ void menuDeferredUpdate(void *data)
+         // against. Re-sync the FAV tab (cheap/idempotent; skipped when FAV is disabled).
+         // An L3 flip still counts: favourites resolve against a device's PS1 or PS2 list
+         // (favResolveStoredId), and a flip can fill one that was never scanned.
+-        if ((gFAVStartMode || gAllGames) && mod->support->mode != FAV_MODE)
++        if (curMode != DISC_MODE)
++            discPageListChanged(); // the disc's game can be on this page
++        if ((gFAVStartMode || gAllGames) && mod->support->mode != FAV_MODE && curMode != DISC_MODE)
+             loadFavourites();
+     } else if (libViewPending(mod->support->mode)) {
+         // A device can reject a scan before it consumes the view-dirty flag (for example, MMCE with
+@@ -1074,6 +1082,7 @@ void menuUpdateHook()
+ 
+     // IO scans queue warnings; rendering belongs to the GUI thread.
+     udpfsShowPendingNotice();
++    discPageFrame();
+ 
+     // Tab changes must not postpone an attach or removal until the pad goes idle.
+     if (guiInactiveFrames < MENU_MIN_INACTIVE_FRAMES && bdmGetGeneration() == lastSeenBdmGeneration)
+@@ -2002,6 +2011,18 @@ static void deferredInit(void)
+         bootMode = MMCE_MODE1;
+     if (bootMode != HDD_MODE)
+         gBootAwaitsInternalDrive = 0; // All Games (or a drive page already up) took the boot
++    // A drive slot as the Default Menu (the PSBBN installer writes slot 0) means the internal drive when that is
++    // on: a USB drive that attached first, or an empty slot, must not take its place.
++    if (bootMode >= BDM_MODE && bootMode <= BDM_MODE_LAST && gEnableBdmHDD && !bdmModeIsATA(bootMode)) {
++        gBootAwaitsInternalDrive = 1;
++        for (int i = BDM_MODE; i <= BDM_MODE_LAST; i++) {
++            if (list_support[i].support != NULL && list_support[i].menuItem.visible && bdmModeIsATA(i)) {
++                bootMode = i;
++                gBootAwaitsInternalDrive = 0;
++                break;
++            }
++        }
++    }
+     if (bootMode != ETH_MODE)
+         gBootAwaitsUdpbd = 0;
+     if (list_support[bootMode].support == NULL ||
 diff --git a/src/app/settingsio.cpp b/src/app/settingsio.cpp
-index e8cda57d..3f733429 100644
+index e8cda57d..c91fdb93 100644
 --- a/src/app/settingsio.cpp
 +++ b/src/app/settingsio.cpp
 @@ -742,6 +742,11 @@ static int bootPathIsConcreteMass(const char *path)
@@ -323,6 +1094,482 @@ index e8cda57d..3f733429 100644
  static int bootHomeIsKnownBdm(void)
  {
      // A resolved BDM driver or a literal massN: token is a concrete local owner. The latter can
+@@ -2013,6 +2018,21 @@ void _loadConfig()
+             gETHStartMode = NET_PROTO_IS_ETH(gNetworkProtocol) ? gNetStartMode : START_MODE_DISABLED;
+         }
+ 
++#if LITE_HAS_USB
++        // USB drives show up by themselves in this build: switched on once, also over a file that has it off
++        // (RiptOPL writes its Off default into every save). The mark is saved with the settings, so switching
++        // USB off afterwards sticks. A start mode of Off becomes Auto only when nothing but USB would start.
++        {
++            int usbMigrated = 0;
++            configGetInt(configGetByType(CONFIG_OPL), CONFIG_OPL_USB_AUTO_MIGR, &usbMigrated);
++            if (!usbMigrated) {
++                gEnableUSB = 1;
++                if (gBDMStartMode == START_MODE_DISABLED && !gEnableILK && !gEnableMX4SIO && !gEnableBdmHDD && !gEnablePCCF)
++                    gBDMStartMode = START_MODE_AUTO;
++            }
++        }
++#endif
++
+         // BOOT-DEVICE RECONCILE. The device OPL is RUNNING FROM always has its transport enabled.
+         //
+         // This existed for ATA alone, and rebuild-137b bolted MX4SIO on beside it. Both were the same
+@@ -2390,6 +2410,9 @@ static void _saveConfig()
+         // whichever translation happens to be active (including English).
+         if (!configGetStr(configOPL, CONFIG_OPL_LANGUAGE, &savedLanguage))
+             configSetStr(configOPL, CONFIG_OPL_LANGUAGE, lngGetValue());
++#if LITE_HAS_USB
++        configSetInt(configOPL, CONFIG_OPL_USB_AUTO_MIGR, 1);
++#endif
+ #if LITE_HAS_MMCE_TOOLS
+         configSetInt(configOPL, CONFIG_OPL_MMCE_PACING_MIGR, 1);
+         configSetInt(configOPL, CONFIG_OPL_MMCE_GAMEID_MIGR, 1);
+diff --git a/src/core/filemgr.cpp b/src/core/filemgr.cpp
+index 28714e39..bfd9c34f 100644
+--- a/src/core/filemgr.cpp
++++ b/src/core/filemgr.cpp
+@@ -48,12 +48,18 @@
+ static int fmErr;
+ static unsigned long long fmDone, fmTotal; // a copy's progress
+ static fm_progress_t fmProgress;
++static int fmStopped;
+ 
+ int fmError(void)
+ {
+     return fmErr;
+ }
+ 
++void fmStop(void)
++{
++    fmStopped = 1;
++}
++
+ static int fmFail(int err)
+ {
+     fmErr = err;
+@@ -439,6 +445,11 @@ static int fmCopyFile(const char *src, const char *dst, unsigned char *buf)
+         fmDone += (unsigned long long)r;
+         if (fmProgress != NULL)
+             fmProgress(fmBaseName(src), fmDone, fmTotal);
++        if (fmStopped) {
++            fmErr = FM_ERR_STOPPED;
++            ok = 0;
++            break;
++        }
+     }
+     if (r < 0) {
+         fmErr = FM_ERR_READ;
+@@ -553,6 +564,7 @@ static int fmCopyTo(const char *src, int isDir, const char *dst, fm_progress_t p
+     if ((buf = (unsigned char *)malloc(FM_BUF)) == NULL)
+         return fmFail(FM_ERR_MEMORY);
+     fmDone = 0;
++    fmStopped = 0;
+     fmTotal = fmTreeSize(src, isDir, NULL);
+     fmProgress = progress;
+     ok = fmCopyTree(src, dst, isDir, 0, buf);
+diff --git a/src/core/storefile.cpp b/src/core/storefile.cpp
+new file mode 100644
+index 00000000..f4eadcb2
+--- /dev/null
++++ b/src/core/storefile.cpp
+@@ -0,0 +1,253 @@
++/*
++  Licenced under Academic Free License version 3.0
++  Review Open PS2 Loader README & LICENSE files for further details.
++*/
++
++// Store on the internal drive: the file work and the disc arithmetic (include/storefile.h).
++//
++// How a disc's size is found follows HDLGameInstaller (sp193): a DVD's volume descriptor names layer 0's sectors, and a
++// second descriptor right after them is layer 1. The table of contents is a check on that, and gives the sectors pressed
++// after the file system: some games read those by number (upstream OPL #1763).
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <malloc.h>
++#include <sys/stat.h>
++
++#ifndef STOREFILE_HOST_TEST
++#define NEWLIB_PORT_AWARE
++#include <tamtypes.h>
++#include <fileXio_rpc.h>
++#include "include/ps2sdkapi_compat.h"
++#include "modules/vmc/genvmc/vmc_alloc.h" // BDM_IOCTL_RESERVE
++#endif
++
++#include "include/storefile.h"
++#include "include/seek64.h"
++
++#define STORE_PATH 320
++
++// Asks for the file's room in one piece, so a big image is not scattered over the drive (the loader follows only so many
++// pieces). Not every driver can: the file then grows as it is written.
++static void storeReserve(int fd, const char *path, unsigned long long size)
++{
++#ifndef STOREFILE_HOST_TEST
++    if (size > 0 && !strncmp(path, "mass", 4)) {
++        u64 bytes = size;
++        (void)fileXioIoctl2(ps2sdk_get_iop_fd(fd), BDM_IOCTL_RESERVE, (void *)&bytes, sizeof(bytes), NULL, 0);
++    }
++#else
++    (void)fd;
++    (void)path;
++    (void)size;
++#endif
++}
++
++static long long storeSizeOf(const char *path)
++{
++    int fd = open(path, O_RDONLY);
++    long long size;
++
++    if (fd < 0)
++        return -1;
++    size = seekAny64(fd, 0, SEEK_END);
++    close(fd);
++    return size;
++}
++
++int storeStream(store_read_t read, void *ctx, unsigned long long size, const char *dst, store_progress_t progress)
++{
++    char part[STORE_PATH];
++    unsigned long long done = 0;
++    int err = FM_OK, ended = 0;
++
++    int n = snprintf(part, sizeof(part), "%s%s", dst, STORE_PART);
++    if (n < 0 || n >= (int)sizeof(part))
++        return FM_ERR_NAME;
++    if (fmExists(dst))
++        return FM_ERR_EXISTS;
++
++    unsigned char *buf = (unsigned char *)memalign(64, STORE_BUFFER);
++    if (buf == NULL)
++        return FM_ERR_MEMORY;
++    unlink(part); // left by a power cut
++    int out = open(part, O_WRONLY | O_CREAT | O_TRUNC, 0666);
++    if (out < 0) {
++        free(buf);
++        return FM_ERR_WRITE;
++    }
++    storeReserve(out, part, size);
++
++    while (err == FM_OK && !ended) {
++        int have = 0;
++        while (have < STORE_BUFFER) { // whole blocks, whatever the source gives at a time
++            int r = read(ctx, buf + have, STORE_BUFFER - have);
++            if (r < 0)
++                err = FM_ERR_READ;
++            if (r == 0)
++                ended = 1;
++            if (r <= 0)
++                break;
++            have += r;
++        }
++        if (err == FM_OK && progress != NULL && !progress(done, size))
++            err = FM_ERR_STOPPED;
++        for (int off = 0; err == FM_OK && off < have;) {
++            int w = write(out, buf + off, have - off);
++            if (w <= 0)
++                err = FM_ERR_WRITE; // full, or gone
++            else
++                off += w;
++        }
++        if (err == FM_OK)
++            done += have;
++    }
++    if (err == FM_OK && ((size > 0 && done != size) || done == 0))
++        err = FM_ERR_READ; // shorter or longer than it said
++    if (err == FM_OK && progress != NULL)
++        (void)progress(done, size); // all of it is written: too late to stop
++    if (close(out) < 0 && err == FM_OK)
++        err = FM_ERR_WRITE;
++    free(buf);
++    if (err == FM_OK && storeSizeOf(part) != (long long)done)
++        err = FM_ERR_WRITE;
++    if (err == FM_OK && rename(part, dst) != 0)
++        err = fmExists(dst) ? FM_ERR_EXISTS : FM_ERR_WRITE;
++    if (err != FM_OK)
++        unlink(part);
++    return err;
++}
++
++int storeMakeDirs(const char *path)
++{
++    char dir[STORE_PATH];
++    const char *colon = strchr(path, ':');
++    int i = colon != NULL ? (int)(colon - path) + 1 : 0;
++
++    if (strlen(path) >= sizeof(dir))
++        return 0;
++    strcpy(dir, path);
++    while (dir[i] == '/')
++        i++;
++    for (;; i++) {
++        if (dir[i] != '/' && dir[i] != '\0')
++            continue;
++        const char c = dir[i];
++        dir[i] = '\0';
++        if (dir[0] != '\0' && !fmExists(dir))
++            mkdir(dir, 0777);
++        if (c == '\0' || path[i + 1] == '\0') // the end, with or without a separator there
++            return fmExists(dir);
++        dir[i] = c;
++    }
++}
++
++int storeNameOk(const char *name)
++{
++    int n = strlen(name);
++
++    if (!fmNameOk(name) || n + strlen(".iso") + strlen(STORE_PART) >= FM_NAME)
++        return 0;
++    if (name[0] == ' ' || name[0] == '.' || name[n - 1] == ' ' || name[n - 1] == '.')
++        return 0;
++    for (const char *p = name; *p != '\0'; p++)
++        if ((unsigned char)*p < ' ' || strchr("*?\"<>|", *p) != NULL)
++            return 0;
++    return 1;
++}
++
++// ---- discs ----
++
++#define DISC_PVD       16      // the volume descriptor's sector
++#define DISC_CD_MAX    450000  // more than a 90-minute CD
++#define DISC_LAYER_MAX 2300000 // more than a DVD layer
++#define DVD_FIRST      0x30000 // a DVD's own number for its sector 0
++
++static store_u32 le32(const unsigned char *p)
++{
++    return p[0] | ((store_u32)p[1] << 8) | ((store_u32)p[2] << 16) | ((store_u32)p[3] << 24);
++}
++
++static store_u32 be24(const unsigned char *p)
++{
++    return ((store_u32)p[0] << 16) | ((store_u32)p[1] << 8) | p[2];
++}
++
++static int bcd(unsigned char b)
++{
++    return (b >> 4) * 10 + (b & 0xF);
++}
++
++static int isDescriptor(const unsigned char *sector)
++{
++    return sector[0] == 1 && !memcmp(sector + 1, "CD001", 5);
++}
++
++int discLayout(disc_read_t read, void *ctx, int dvd, const unsigned char *toc, void *buf, disc_layout_t *out)
++{
++    const unsigned char *sector = (const unsigned char *)buf;
++
++    memset(out, 0, sizeof(*out));
++    if (read(ctx, DISC_PVD, 1, buf) != 0 || !isDescriptor(sector))
++        return 0;
++    const store_u32 volume = le32(sector + 80);
++    if (volume <= DISC_PVD || volume > (store_u32)(dvd ? DISC_LAYER_MAX : DISC_CD_MAX))
++        return 0;
++    out->need = out->want = volume;
++
++    if (!dvd) {
++        // Ten bytes an entry; the third, A2, is where the disc ends: minute, second, frame in BCD, 150 frames ahead
++        const unsigned char *end = toc != NULL ? toc + 20 : NULL;
++        if (end != NULL && end[2] == 0xA2) {
++            const int sectors = (bcd(end[7]) * 60 + bcd(end[8])) * 75 + bcd(end[9]) - 150;
++            if (sectors > (int)volume && sectors <= DISC_CD_MAX)
++                out->want = sectors;
++        }
++        return 1;
++    }
++
++    // A DVD's table is its physical format, 12 bytes in: the number of layers, the first and the last sector
++    const int table = toc != NULL && toc[16] == 0 && be24(toc + 17) == DVD_FIRST;
++    const int twoLayers = table && (toc[14] & 0x60) != 0;
++    if (table && !twoLayers && be24(toc + 21) >= DVD_FIRST) {
++        const store_u32 pressed = be24(toc + 21) - DVD_FIRST + 1;
++        if (pressed >= volume && pressed <= DISC_LAYER_MAX) {
++            out->want = pressed;
++            if (pressed == volume)
++                return 1; // nothing after the file system to look at
++        }
++    }
++    if (read(ctx, volume, 1, buf) == 0 && isDescriptor(sector)) {
++        const store_u32 second = le32(sector + 80);
++        if (second <= DISC_PVD || second > DISC_LAYER_MAX)
++            return 0;
++        out->layer1 = volume - DISC_PVD;
++        out->need = out->layer1 + second;
++        out->want = volume + second;
++        return 1;
++    }
++    return !twoLayers;
++}
++
++int discImageRead(void *image, void *buf, int len)
++{
++    disc_image_t *img = (disc_image_t *)image;
++    const store_u32 end = img->at < img->layout.need ? img->layout.need : img->layout.want;
++    store_u32 count = len / DISC_SECTOR;
++
++    if (count > end - img->at)
++        count = end - img->at;
++    if (count == 0)
++        return 0;
++    if (img->endGone || img->read(img->ctx, img->at, count, buf) != 0) {
++        if (img->at < img->layout.need)
++            return -1;
++        img->endGone = 1;
++        memset(buf, 0, count * DISC_SECTOR);
++    }
++    img->at += count;
++    return count * DISC_SECTOR;
++}
+diff --git a/src/core/titlelist.cpp b/src/core/titlelist.cpp
+new file mode 100644
+index 00000000..3bd49a83
+--- /dev/null
++++ b/src/core/titlelist.cpp
+@@ -0,0 +1,136 @@
++/*
++  Licenced under Academic Free License version 3.0
++  Review Open PS2 Loader README & LICENSE files for further details.
++*/
++
++// Game names by disc ID (include/titlelist.h). Host test: tests/host/test_titlelist.cpp.
++
++#include <stdio.h>
++#include <string.h>
++#include <fcntl.h>
++#include <unistd.h>
++
++#include "include/titlelist.h"
++
++#define TITLE_ID   11  // "SLUS_203.12"
++#define TITLE_READ 320 // two of the longest lines
++
++// The first line that starts at offset from or later, in line: its offset, or -1 when none starts in what was read.
++static int titleLineAt(int fd, int from, char *buf, char **line)
++{
++    const int at = from > 0 ? from - 1 : 0; // one byte before: a line that starts right there has its end there
++
++    if (lseek(fd, at, SEEK_SET) != at)
++        return -1;
++    int have = 0;
++    while (have < TITLE_READ) {
++        const int n = read(fd, buf + have, TITLE_READ - have);
++        if (n <= 0)
++            break;
++        have += n;
++    }
++    buf[have] = '\0';
++    char *start = buf;
++    if (from > 0) {
++        start = strchr(buf, '\n');
++        if (start == NULL)
++            return -1;
++        start++;
++    }
++    if (*start == '\0')
++        return -1;
++    *line = start;
++    return at + (int)(start - buf);
++}
++
++int titleFind(const char *path, const char *id, char *out, int size)
++{
++    char buf[TITLE_READ + 1], *line;
++    int found = 0;
++
++    if (strlen(id) != TITLE_ID || size <= 0)
++        return 0;
++    const int fd = open(path, O_RDONLY);
++    if (fd < 0)
++        return 0;
++    int low = 0, high = lseek(fd, 0, SEEK_END); // the line starts in [low, high)
++    while (low < high && !found) {
++        const int mid = low + (high - low) / 2;
++        const int at = titleLineAt(fd, mid, buf, &line);
++        if (at < 0 || at >= high) {
++            high = mid; // no line starts in [mid, high)
++            continue;
++        }
++        const int order = strncmp(id, line, TITLE_ID);
++        if (order < 0)
++            high = mid;
++        else if (order > 0)
++            low = at + 1;
++        else if (line[TITLE_ID] == ' ') {
++            line += TITLE_ID + 1;
++            line[strcspn(line, "\r\n")] = '\0';
++            snprintf(out, size, "%s", line);
++            found = line[0] != '\0';
++            break;
++        } else
++            break;
++    }
++    close(fd);
++    return found;
++}
++
++void titleFileName(const char *name, char *out, int size)
++{
++    int n = 0;
++
++    for (const char *p = name; *p != '\0' && n < size - 1; p++) {
++        char c = *p;
++        if (c == ':' && p[1] == ' ') { // "Ratchet: Deadlocked" -> "Ratchet - Deadlocked"
++            if (n + 2 >= size)
++                break;
++            out[n++] = ' ';
++            c = '-';
++        } else if (c == '/' || c == '\\' || c == ':' || c == '|')
++            c = '-';
++        else if (c == '"')
++            c = '\'';
++        else if (c == '*' || c == '?' || c == '<' || c == '>' || (unsigned char)c < ' ')
++            continue;
++        if (c == ' ' && (n == 0 || out[n - 1] == ' '))
++            continue;
++        if (c == '.' && n == 0)
++            continue;
++        out[n++] = c;
++    }
++    while (n > 0 && (out[n - 1] == ' ' || out[n - 1] == '.'))
++        n--;
++    out[n] = '\0';
++}
++
++#ifndef TITLELIST_HOST_TEST
++#include "include/opl.h"
++#include "include/bdmsupport.h"
++
++extern char gBootDir[256];
++
++int titleLookup(const char *id, char *out, int size)
++{
++    char path[300];
++    const int n = strlen(gBootDir);
++
++    if (n > 0) {
++        snprintf(path, sizeof(path), "%s%stitles.txt", gBootDir, gBootDir[n - 1] == '/' || gBootDir[n - 1] == ':' ? "" : "/");
++        if (titleFind(path, id, out, size))
++            return 1;
++    }
++    for (int mode = BDM_MODE; mode <= BDM_MODE_LAST; mode++) {
++        const char *root = bdmModeMountedRoot(mode);
++        if (root == NULL)
++            continue;
++        snprintf(path, sizeof(path), "%s/APPS/APP_RIPTOPLCROSSBAR/titles.txt", root);
++        if (titleFind(path, id, out, size))
++            return 1;
++    }
++    return 0;
++}
++#endif
 diff --git a/src/gfx/crossbar.cpp b/src/gfx/crossbar.cpp
 new file mode 100644
 index 00000000..b0043d2e
@@ -473,11 +1720,39 @@ index c9ed6255..ed1198b4 100644
  int fntCalcDimensions(int id, const char *str)
  {
      return gFonts.calcDimensions(id, str);
+diff --git a/src/gfx/textures.cpp b/src/gfx/textures.cpp
+index 44a8f848..b5f82c8d 100644
+--- a/src/gfx/textures.cpp
++++ b/src/gfx/textures.cpp
+@@ -26,6 +26,7 @@ extern void *ilk_bd_png;
+ extern void *m4s_bd_png;
+ extern void *hdd_bd_png;
+ extern void *mmce_png;
++extern void *disc_drive_png;
+ extern void *hdd_png;
+ extern void *eth_png;
+ extern void *udp_bd_png;
+@@ -189,6 +190,7 @@ static texture_t internalDefault[TEXTURES_COUNT] = {
+     {L3_ICON, "L3", &L3_png},
+     {R3_ICON, "R3", &R3_png},
+     {FAV_ICON, "fav", &fav_png},
++    {DISC_ICON, "disc_drive", &disc_drive_png},
+     {FAV_MARK, "fav_mark", &fav_mark_png},
+     {SETTINGS_BG, "settings_bg", NULL}, // NULL: no embedded default yet -- theme-supplied via use_settings_bg
+     {COVER_DEFAULT, "cover", &cover_png},
 diff --git a/src/gfx/themeelems.cpp b/src/gfx/themeelems.cpp
-index bad460f2..61e3cc9a 100644
+index bad460f2..9d5e7922 100644
 --- a/src/gfx/themeelems.cpp
 +++ b/src/gfx/themeelems.cpp
-@@ -2674,6 +2674,291 @@ void thmReadAhead(struct menu_list *menu, struct submenu_list *first, struct sub
+@@ -57,6 +57,7 @@ static const struct
+     {"udpfs", UDPFS_ICON},
+     {"app", APP_ICON},
+     {"fav", FAV_ICON},
++    {"disc", DISC_ICON},
+     {"bdm", BDM_ICON}, // generic/unidentified BDM page (pre-mount or manual-start)
+ };
+ #define THM_DEVICE_VOCAB_COUNT ((int)(sizeof(thmDeviceVocab) / sizeof(thmDeviceVocab[0])))
+@@ -2674,6 +2675,291 @@ void thmReadAhead(struct menu_list *menu, struct submenu_list *first, struct sub
      }
  }
  
@@ -769,7 +2044,7 @@ index bad460f2..61e3cc9a 100644
  void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem)
  {
      // devices= filter: the nav pointer (gTheme->itemsList) is resolved with the SAME matching rules
-@@ -2685,6 +2970,11 @@ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set
+@@ -2685,6 +2971,11 @@ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set
          items_list_t *itemsList = (items_list_t *)elem->extended;
          item_list_t *list = static_cast<item_list_t *>(menu->item->userdata);
  
@@ -781,7 +2056,7 @@ index bad460f2..61e3cc9a 100644
          int posX = elem->posX, posY = elem->posY;
          if (elem->aligned) {
              posX -= elem->width >> 1;
-@@ -2744,25 +3034,8 @@ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set
+@@ -2744,25 +3035,8 @@ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set
              } else
                  color = elem->color;
  
@@ -808,7 +2083,7 @@ index bad460f2..61e3cc9a 100644
  
              if (icons != NULL) {
                  GSTEXTURE *itemIconTex = getGameImageTextureEx(icons, list, &ps->item, ps == item ? ART_RANK_SELECTED : ART_RANK_VISIBLE + others);
-@@ -2810,11 +3083,50 @@ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set
+@@ -2810,11 +3084,50 @@ void drawItemsList(struct menu_list *menu, struct submenu_list *item, config_set
  // Rows that fit the list's height at the current menu font size; a list always shows at least one.
  void itemsListFit(items_list_t *itemsList, int height)
  {
@@ -859,7 +2134,7 @@ index bad460f2..61e3cc9a 100644
  void initItemsList(const char *themePath, config_set_t *themeConfig, theme_t *theme, theme_element_t *elem, const char *name, const char *decorator)
  {
      char elemProp[64];
-@@ -2827,6 +3139,7 @@ void initItemsList(const char *themePath, config_set_t *themeConfig, theme_t *th
+@@ -2827,6 +3140,7 @@ void initItemsList(const char *themePath, config_set_t *themeConfig, theme_t *th
      if (elem->height == DIM_UNDEF)
          elem->height = theme->usedHeight - (MENU_POS_V + HINT_HEIGHT);
  
@@ -867,7 +2142,7 @@ index bad460f2..61e3cc9a 100644
      itemsListFit(itemsList, elem->height);
      LOG("THEMES ItemsList %s: displaying %d elems, item height: %d\n", name, itemsList->displayedItems, elem->height);
  
-@@ -2849,7 +3162,10 @@ void initItemsList(const char *themePath, config_set_t *themeConfig, theme_t *th
+@@ -2849,7 +3163,10 @@ void initItemsList(const char *themePath, config_set_t *themeConfig, theme_t *th
              itemsList->highlight = THM_HL_LINE;
          else if (!strcasecmp(hlValue, "none") || !strcmp(hlValue, "0"))
              itemsList->highlight = THM_HL_NONE;
@@ -1111,6 +2386,38 @@ index 38f74ff1..5165f0f1 100644
      config->GameMode = sysCoreGameMode(mode_str);
      snprintf(config->GameModeDesc, sizeof(config->GameModeDesc), "%s", mode_str);
  
+diff --git a/src/sources/appsupport.cpp b/src/sources/appsupport.cpp
+index 3ee2d02e..0f52e8f9 100644
+--- a/src/sources/appsupport.cpp
++++ b/src/sources/appsupport.cpp
+@@ -931,6 +931,27 @@ int appIsReadOnly(item_list_t *itemList, int id)
+     return (*appInstance()).isReadOnly(itemList, id);
+ }
+ 
++int AppSource::folder(item_list_t *itemList, int id, char *out, int size)
++{
++    id = appVisibleToMaster(itemList, id);
++    const char *colon = id >= 0 && !appsList[id].legacy ? strchr(appsList[id].path, ':') : NULL;
++    if (colon == NULL || colon[1] == '\0')
++        return 0;
++    const int device = (int)(colon - appsList[id].path) + 1;
++    const int n = snprintf(out, size, "%.*s/%s", device, appsList[id].path, colon[1] == '/' ? colon + 2 : colon + 1);
++    return n > 0 && n < size;
++}
++
++int appFolder(item_list_t *itemList, int id, char *out, int size)
++{
++    return (*appInstance()).folder(itemList, id, out, size);
++}
++
++void appRequestRescan(void)
++{
++    (*appInstance()).requestRescan();
++}
++
+ void AppSource::deleteGame(item_list_t *itemList, int id)
+ {
+     id = appVisibleToMaster(itemList, id);
 diff --git a/src/sources/bdmlaunch.cpp b/src/sources/bdmlaunch.cpp
 index 1e4a1a8b..98b32da8 100644
 --- a/src/sources/bdmlaunch.cpp
@@ -1123,6 +2430,26 @@ index 1e4a1a8b..98b32da8 100644
  
      if (!cueGameHasImage(ps1Prefix, cueName)) {
          host::ui().msgBox(_l(_STR_EMBER_NO_DISC), 0, NULL);
+diff --git a/src/sources/bdmsupport.cpp b/src/sources/bdmsupport.cpp
+index 2d8b8bc4..c2ba9325 100644
+--- a/src/sources/bdmsupport.cpp
++++ b/src/sources/bdmsupport.cpp
+@@ -1407,6 +1407,15 @@ int bdmModeIsUSB(int mode)
+     return data != NULL && data->bdmDeviceType == BDM_TYPE_USB;
+ }
+ 
++void bdmRequestRescan(int mode)
++{
++    bdm_device_data_t *data = mode >= BDM_MODE && mode <= BDM_MODE_LAST ? (bdm_device_data_t *)bdmDeviceList[mode - BDM_MODE].priv : NULL;
++    if (data == NULL)
++        return;
++    data->bdmULSizePrev = -2;
++    data->ForceRefresh = 1;
++}
++
+ int bdmModeIsATA(int mode)
+ {
+     if (mode < BDM_MODE || mode > BDM_MODE_LAST)
 diff --git a/src/sources/cuesupport.cpp b/src/sources/cuesupport.cpp
 index 54f1b57b..5f91a1f1 100644
 --- a/src/sources/cuesupport.cpp
@@ -1171,6 +2498,1233 @@ index 54f1b57b..5f91a1f1 100644
  // Ember's own choice of image for a folder, in io_find_disc's priority (.cue, then .exe, then .bin).
  int cueResolveGameImage(const char *devPrefix, const char *name, char *out, int outSize)
  {
+diff --git a/src/sources/discpage.cpp b/src/sources/discpage.cpp
+new file mode 100644
+index 00000000..609545f4
+--- /dev/null
++++ b/src/sources/discpage.cpp
+@@ -0,0 +1,270 @@
++/*
++  Licenced under Academic Free License version 3.0
++  Review Open PS2 Loader README & LICENSE files for further details.
++*/
++
++// The Disc page: one row, the PS2 disc in the drive, on a page that is there only while the disc is (include/discpage.h
++// has the rules). X starts the disc as Start > Launch PS2 Disc does; Triangle offers Neutrino and Store.
++//
++// - discPageFrame looks at the drive from the menu thread. Those are register reads through the IOP: they neither turn
++//   the disc nor wait for it.
++// - Reading which game it is, and waking a drive that had stopped, take seconds: the I/O worker does them.
++// - The row's title is the one the same game has on another page, else the one in titles.txt, else its ID. Its art comes
++//   from that game's drive, else from the internal one, or from a cover archive (ART/art.tar).
++
++#include <stdio.h>
++#include <string.h>
++#include <new>
++#include <libcdvd.h>
++
++#include "include/opl.h"
++#include "include/lang.h"
++#include "include/ioman.h"
++#include "include/system.h"
++#include "include/textures.h"
++#include "include/libview.h"
++#include "include/gamesource.h"
++#include "include/bdmsupport.h"
++#include "include/supportbase.h"
++#include "include/titlelist.h"
++#include "include/discpage.h"
++#ifdef RETROACHIEVEMENTS
++#include "include/discsupport.h"
++#endif
++
++#define DISC_PAGE_FRAMES 30 // between two looks
++
++static struct
++{
++    disc_page_t page;
++    volatile int busy; // the I/O worker has the drive
++    volatile int dirty;
++    int present;
++    char id[16];     // "SLUS_203.12"
++    char title[128]; // or the id
++    char listed[128]; // the name in titles.txt, or ""
++    int artMode;     // the page the title is from, or -1
++} drive = {{}, 0, 0, 0, "", "", "", -1};
++
++class DiscSource : public GameSource
++{
++public:
++    DiscSource()
++        : GameSource(DISC_MODE, -1, MODE_FLAG_NO_COMPAT, MENU_MIN_INACTIVE_FRAMES, -1, OMIT_PREFIX | OMIT_GAME | OMIT_CHECK_VMC | OMIT_DELETE)
++    {
++    }
++
++    int textId(item_list_t *) override { return _STR_DISC_PAGE; }
++    int iconId(item_list_t *) override { return DISC_ICON; }
++    void init(item_list_t *) override { enabled = 1; }
++    int needsUpdate(item_list_t *) override
++    {
++        const int asked = libViewConsumeDirty(DISC_MODE), changed = drive.dirty;
++        drive.dirty = 0;
++        return asked || changed;
++    }
++    int update(item_list_t *) override { return drive.present; }
++    int count(item_list_t *) override { return drive.present; }
++    char *name(item_list_t *, int) override { return drive.title; }
++    int nameLength(item_list_t *, int) override { return 0; }
++    char *startup(item_list_t *, int) override { return drive.id; }
++    void rename(item_list_t *, int, char *) override {}
++    void launch(item_list_t *, int, config_set_t *) override {} // menuitems.cpp starts the disc itself
++    config_set_t *config(item_list_t *, int) override { return NULL; }
++    int image(item_list_t *, char *folder, int isRelative, char *value, char *suffix, GSTEXTURE *resultTex, short psm) override;
++    void cleanUp(item_list_t *, int) override {}
++    void shutdown(item_list_t *) override {}
++};
++
++static bool artDrive(int mode)
++{
++    const opl_io_module_t *mod = mode >= BDM_MODE && mode <= BDM_MODE_LAST ? oplGetModule(mode) : NULL;
++    return mod != NULL && mod->support != NULL && mod->support->enabled && mod->menuItem.visible;
++}
++
++int DiscSource::image(item_list_t *, char *folder, int isRelative, char *value, char *suffix, GSTEXTURE *resultTex, short psm)
++{
++    int mode = drive.artMode;
++
++    if (!artDrive(mode)) // no page has the game: its cover can still be on the internal drive
++        for (mode = BDM_MODE; mode <= BDM_MODE_LAST && !(artDrive(mode) && bdmModeIsATA(mode)); mode++)
++            ;
++    if (mode > BDM_MODE_LAST || !isRelative)
++        return -1;
++    item_list_t *support = oplGetModule(mode)->support;
++    return gsOf(support)->image(support, folder, isRelative, value, suffix, resultTex, psm);
++}
++
++item_list_t *discPageObject(void)
++{
++    static DiscSource *instance = NULL;
++    alignas(DiscSource) static unsigned char storage[sizeof(DiscSource)];
++
++    if (instance == NULL)
++        instance = new (storage) DiscSource();
++    return instance;
++}
++
++static opl_io_module_t *discModule(void)
++{
++    opl_io_module_t *mod = oplGetModule(DISC_MODE);
++    return mod != NULL && mod->support != NULL ? mod : NULL;
++}
++
++static void discShow(int present)
++{
++    opl_io_module_t *mod = discModule();
++
++    drive.present = present;
++    if (mod != NULL)
++        mod->menuItem.visible = present;
++}
++
++void discPageInit(void)
++{
++    discShow(drive.present);
++}
++
++// The I/O worker rebuilds the lists of all pages, and this runs there too: they hold still.
++static bool discFindTitle(void)
++{
++    char title[sizeof(drive.title)];
++    int from = -1;
++
++    if (drive.listed[0] == '\0') // looked for again when a drive's list changed: the file can be on that drive
++        (void)titleLookup(drive.id, drive.listed, sizeof(drive.listed));
++    snprintf(title, sizeof(title), "%s", drive.listed[0] != '\0' ? drive.listed : drive.id);
++    for (int mode = 0; mode < MODE_COUNT && from < 0; mode++) {
++        opl_io_module_t *mod = oplGetModule(mode);
++        if (mode == DISC_MODE || mode == APP_MODE || mode == FAV_MODE || mod == NULL || mod->support == NULL || !mod->support->enabled ||
++            !mod->menuItem.visible)
++            continue;
++        item_list_t *support = mod->support;
++        const int rows = gsOf(support)->count(support);
++        for (int i = 0; i < rows; i++) {
++            const char *startup = libListRowView(support, i) == LIB_VIEW_ISO ? gsOf(support)->startup(support, i) : NULL;
++            if (startup == NULL || strcmp(startup, drive.id) != 0)
++                continue;
++            const char *name = gsOf(support)->name(support, i);
++            if (name != NULL && name[0] != '\0') {
++                snprintf(title, sizeof(title), "%s", name);
++                from = mode;
++                break;
++            }
++        }
++    }
++    if (from == drive.artMode && !strcmp(title, drive.title))
++        return false;
++    memcpy(drive.title, title, sizeof(title));
++    drive.artMode = from;
++    return true;
++}
++
++static void discRefresh(void)
++{
++    opl_io_module_t *mod = discModule();
++
++    drive.dirty = 1;
++    if (mod != NULL)
++        ioPutRequestUnlessWaiting(IO_MENU_UPDATE_DEFFERED, &mod->support->mode);
++}
++
++void discPageListChanged(void)
++{
++    if (drive.present && discFindTitle())
++        discRefresh();
++}
++
++static void discWakeJob(void)
++{
++    u32 moved = 0;
++
++    (void)sceCdTrayReq(SCECdTrayClose, &moved); // on a closed tray: look at the disc again
++    sceCdSync(0);
++    drive.busy = 0;
++}
++
++static void discReadJob(void)
++{
++    char boot[64], id[sizeof(drive.id)];
++    const int ok = sysGetDiscBootPath(boot, sizeof(boot), NULL) >= 0;
++
++    if (ok) {
++        const char *start = strrchr(boot, '\\');
++        start = start != NULL ? start + 1 : boot;
++        snprintf(id, sizeof(id), "%.*s", (int)strcspn(start, ";"), start);
++    }
++    LOG("[DISCPAGE] read: %s\n", ok ? id : "failed");
++    if (discPageRead(&drive.page, ok) == DISC_PAGE_HIDE)
++        discShow(0);
++    if (ok) {
++        const bool same = drive.present && !strcmp(drive.id, id);
++        if (!same) {
++            snprintf(drive.id, sizeof(drive.id), "%s", id);
++            drive.artMode = -1;
++            drive.title[0] = drive.listed[0] = '\0';
++            (void)discFindTitle();
++        }
++        discShow(1);
++        if (!same)
++            discRefresh();
++    }
++    drive.busy = 0;
++}
++
++static int discSeen(int type)
++{
++    switch (type) {
++        case SCECdPS2CD:
++        case SCECdPS2DVD:
++            return DISC_SEEN_GAME;
++        case SCECdNODISC:
++            return DISC_SEEN_NONE;
++        case SCECdDETCT:
++        case SCECdDETCTCD:
++        case SCECdDETCTDVDS:
++        case SCECdDETCTDVDD:
++            return DISC_SEEN_WORKING;
++        default:
++            return DISC_SEEN_OTHER;
++    }
++}
++
++void discPageFrame(void)
++{
++    static int frames;
++
++    if (++frames < DISC_PAGE_FRAMES || drive.busy || discModule() == NULL)
++        return;
++    frames = 0;
++#ifdef RETROACHIEVEMENTS
++    if (discCheckBusy()) // it reads the disc now
++        return;
++#endif
++    u32 moved = 0;
++    const int status = sceCdStatus();
++    if (status < 0 || !sceCdTrayReq(SCECdTrayCheck, &moved))
++        return; // the library is busy: the next look will do
++    const int open = (status & SCECdStatShellOpen) != 0;
++
++    switch (discPageLook(&drive.page, discSeen(sceCdGetDiskType()), open || moved)) {
++        case DISC_PAGE_WAKE:
++            drive.busy = 1;
++            if (ioPutRequest(IO_CUSTOM_SIMPLEACTION, reinterpret_cast<void *>(&discWakeJob)) != IO_OK)
++                drive.busy = 0;
++            break;
++        case DISC_PAGE_READ:
++            drive.busy = 1;
++            if (ioPutRequest(IO_CUSTOM_SIMPLEACTION, reinterpret_cast<void *>(&discReadJob)) != IO_OK) {
++                drive.busy = 0;
++                if (discPageRead(&drive.page, 0) == DISC_PAGE_HIDE) // tried again at a later look
++                    discShow(0);
++            }
++            break;
++        case DISC_PAGE_HIDE:
++            discShow(0);
++            break;
++        default:
++            break;
++    }
++}
+diff --git a/src/sources/gamemanage.cpp b/src/sources/gamemanage.cpp
+index ab12d930..ad189728 100644
+--- a/src/sources/gamemanage.cpp
++++ b/src/sources/gamemanage.cpp
+@@ -846,6 +846,17 @@ int gmPlanDelete(item_list_t *support, int id, gm_delete_plan_t *plan)
+     return 1;
+ }
+ 
++void gmListArt(gm_delete_plan_t *plan, const char *prefix, const char *startup)
++{
++    char dir[200];
++
++    memset(plan, 0, sizeof(*plan));
++    if (startup[0] == '\0')
++        return;
++    snprintf(dir, sizeof(dir), "%sART", prefix);
++    gmCollect(plan, dir, '/', startup, GM_FILE_ART);
++}
++
+ int gmDeleteExtras(const gm_delete_plan_t *plan)
+ {
+     int failed = 0;
+diff --git a/src/ui/cfgtitle.cpp b/src/ui/cfgtitle.cpp
+index 5623912e..84036b6f 100644
+--- a/src/ui/cfgtitle.cpp
++++ b/src/ui/cfgtitle.cpp
+@@ -482,7 +482,7 @@ int CfgTitles::prefill(item_list_t *support, int count, bool retainOtherViews, u
+ 
+     if (support != NULL)
+         cancel(support->mode);
+-    if (!gCfgTitlesInLists || support == NULL || support->mode == APP_MODE) {
++    if (!gCfgTitlesInLists || support == NULL || support->mode == APP_MODE || support->mode == DISC_MODE) {
+         slot = findSlot(support);
+         if (slot != NULL)
+             clearMemo(slot);
+diff --git a/src/ui/guifilemgr.cpp b/src/ui/guifilemgr.cpp
+index dcda2654..40c3cb26 100644
+--- a/src/ui/guifilemgr.cpp
++++ b/src/ui/guifilemgr.cpp
+@@ -136,6 +136,11 @@ static int fmErrStrId(int err)
+     }
+ }
+ 
++int guiFileErrorText(int err)
++{
++    return fmErrStrId(err);
++}
++
+ static const char *fmErrText(int err)
+ {
+     return _l(fmErrStrId(err));
+diff --git a/src/ui/guistore.cpp b/src/ui/guistore.cpp
+new file mode 100644
+index 00000000..2b211ec6
+--- /dev/null
++++ b/src/ui/guistore.cpp
+@@ -0,0 +1,601 @@
++/*
++  Licenced under Academic Free License version 3.0
++  Review Open PS2 Loader README & LICENSE files for further details.
++*/
++
++// Store on the internal drive (Triangle on a game or app; Start > Store Disc). The copying itself is
++// core/storefile.cpp and core/filemgr.cpp, both host tested; here are what goes where, the questions and the bar.
++//
++// - The internal drive is the exFAT (or FAT32) one, a BDM page. An APA drive's games are partitions: not made here.
++// - A game goes to CD or DVD there, a split one (ul.*) as one ISO, with its ART files that are not there yet. Its
++//   settings stay behind: they can name memory cards (VMCs) of the drive it came from.
++// - A PS1 game goes to the same folder it has now (POPS, or Ember's games), an app's folder to APPS.
++// - Nothing there is ever replaced.
++// - The copy runs on the I/O worker, one block after another, while the menu thread draws the bar and reads the pad.
++
++#define NEWLIB_PORT_AWARE // fileXioDevctl
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <malloc.h>
++#include <time.h>
++#include <kernel.h>
++#include <libcdvd.h>
++#include <fileXio_rpc.h>
++
++#include "include/opl.h"
++#include "include/gui.h"
++#include "include/guiwait.h"
++#include "include/lang.h"
++#include "include/pad.h"
++#include "include/ioman.h"
++#include "include/system.h"
++#include "include/bdmsupport.h"
++#include "include/bdmint.h"
++#include "include/appsupport.h"
++#include "include/saveicon.h" // saveIconPs1Directory
++#include "include/guifilemgr.h"
++#include "include/folderbrowse.h"
++#include "include/gamesource.h"
++#include "include/gamemanage.h"
++#include "include/libview.h"
++#include "include/drivestatus.h"
++#include "include/seek64.h"
++#include "include/storefile.h"
++#include "include/titlelist.h"
++#include "include/guistore.h"
++#ifdef RETROACHIEVEMENTS
++#include "include/discsupport.h"
++#endif
++#include "modules/vmc/genvmc/vmc_alloc.h" // BDM_DEVCTL_VOLINFO
++
++// ---- where from, where to ----
++
++// The internal drive's page, or -1
++static int storeDrive(void)
++{
++    for (int mode = BDM_MODE; mode <= BDM_MODE_LAST; mode++) {
++        if (!bdmModeIsATA(mode) || bdmModeIsReadOnly(mode) || bdmModeMountedRoot(mode) == NULL)
++            continue;
++        opl_io_module_t *mod = oplGetModule(mode);
++        if (mod != NULL && mod->support != NULL && mod->support->enabled && mod->menuItem.visible)
++            return mode;
++    }
++    return -1;
++}
++
++// The page of a path's drive ("mass1:/..."), or -1 when it is no BDM one
++static int storePathMode(const char *path)
++{
++    return !strncmp(path, "mass", 4) && path[4] >= '0' && path[4] <= '9' && path[5] == ':' ? BDM_MODE + path[4] - '0' : -1;
++}
++
++static bool storeSource(item_list_t *support)
++{
++    if (support == NULL || support->source == NULL)
++        return false;
++    return isMmceMode(support->mode) || (support->mode >= BDM_MODE && support->mode <= BDM_MODE_LAST && !bdmModeIsATA(support->mode));
++}
++
++int storeOffered(item_list_t *support, int id)
++{
++    const int dest = storeDrive();
++    char path[APP_PATH_MAX + 1];
++
++    if (dest < 0 || support == NULL)
++        return 0;
++    if (support->mode == APP_MODE)
++        return appFolder(support, id, path, sizeof(path)) && storePathMode(path) != dest;
++    return storeSource(support);
++}
++
++static void storeName(char *out, int size, const char *name)
++{
++    int n = strlen(name);
++    if (n >= size) { // cut between two characters, not inside one
++        n = size - 1;
++        while (n > 0 && ((unsigned char)name[n] & 0xC0) == 0x80)
++            n--;
++    }
++    memcpy(out, name, n);
++    out[n] = '\0';
++}
++
++int storePlan(item_list_t *support, int id, store_plan_t *plan)
++{
++    char root[64];
++
++    memset(plan, 0, sizeof(*plan));
++    plan->destMode = storeDrive();
++    if (plan->destMode < 0 || !storeOffered(support, id))
++        return 0;
++    GameSource *gs = gsOf(support);
++    const char *name = gs->name(support, id);
++    if (name == NULL)
++        return 0;
++    storeName(plan->name, sizeof(plan->name), name);
++    bdmBuildPs1Prefix(root, sizeof(root), plan->destMode); // the drive's root
++
++    if (support->mode == APP_MODE) {
++        plan->isDir = 1;
++        snprintf(plan->dstDir, sizeof(plan->dstDir), "%sAPPS", root);
++        return appFolder(support, id, plan->src, sizeof(plan->src));
++    }
++
++    if (libListRowView(support, id) == LIB_VIEW_PS1) {
++        char partition[64];
++        int ember = 0;
++        if (!gs->ps1SaveDir(support, id, name, &ember, plan->src, sizeof(plan->src), partition, sizeof(partition)))
++            return 0;
++        if (ember) {
++            char there[256];
++            plan->isDir = 1;
++            return saveIconPs1Directory(root, name, 1, there, sizeof(there)) && fmParent(plan->dstDir, sizeof(plan->dstDir), there);
++        }
++        // "mass1:/POPS3/Name": the folder it is in, there too
++        const char *file = fmBaseName(plan->src), *colon = strchr(plan->src, ':');
++        if (colon == NULL || colon[1] != '/')
++            return 0;
++        snprintf(plan->dstDir, sizeof(plan->dstDir), "%s%.*s", root, (int)(file - (colon + 2)) - 1, colon + 2);
++        snprintf(plan->dstName, sizeof(plan->dstName), "%s.VCD", file);
++        strncat(plan->src, ".VCD", sizeof(plan->src) - strlen(plan->src) - 1);
++        return 1;
++    }
++
++    const base_game_info_t *game = static_cast<const base_game_info_t *>(gs->game(support, id));
++    opl_io_module_t *dest = oplGetModule(plan->destMode);
++    if (game == NULL || game->format == GAME_FORMAT_FOLDER || game->name[0] == '\0' || game->parts <= 0)
++        return 0;
++    plan->game = *game;
++    snprintf(plan->prefix, sizeof(plan->prefix), "%s", gs->prefix(support));
++    snprintf(plan->dstPrefix, sizeof(plan->dstPrefix), "%s", gsOf(dest->support)->prefix(dest->support));
++    if (plan->prefix[0] == '\0' || plan->dstPrefix[0] == '\0')
++        return 0;
++    sbSetBrowseSub(folderGetSub(support->mode)); // the folder the page shows
++    sbCreatePath(&plan->game, plan->src, plan->prefix, "/", 0);
++    snprintf(plan->dstDir, sizeof(plan->dstDir), "%s%s", plan->dstPrefix, game->media == SCECdPS2CD ? "CD" : "DVD");
++    if (game->format == GAME_FORMAT_USBLD)
++        snprintf(plan->dstName, sizeof(plan->dstName), "%s.iso", game->name);
++    else
++        snprintf(plan->dstName, sizeof(plan->dstName), "%s", fmBaseName(plan->src));
++    return 1;
++}
++
++// ---- the wait ----
++
++static struct
++{
++    void (*job)(void);
++    volatile int busy, stop;
++    volatile int doneMB, totalMB; // totalMB 0: no bar yet
++    const char *name;
++    const char *format; // "%s"
++    clock_t start;
++    int result;
++} run;
++
++static int runProgress(unsigned long long done, unsigned long long total)
++{
++    run.doneMB = (int)(done >> 20);
++    run.totalMB = (int)(total >> 20);
++    guiWaitBarDone = (int)(done >> 10);
++    guiWaitBarTotal = (int)(total >> 10);
++    return !run.stop;
++}
++
++static void runCopyProgress(const char *, unsigned long long done, unsigned long long total)
++{
++    if (!runProgress(done, total))
++        fmStop();
++}
++
++static void runWorker(void)
++{
++    run.job();
++    run.busy = 0;
++}
++
++// The wait's text, once a frame on the menu thread; it reads the pad for Cancel too
++static bool runStatus(char *text, int size)
++{
++    const bool circleAccepts = gSelectButton == KEY_CIRCLE;
++
++    readPads();
++    if (getKeyOn(circleAccepts ? KEY_CROSS : KEY_CIRCLE))
++        run.stop = 1;
++    if (run.stop) {
++        snprintf(text, size, "%s", _l(_STR_STORE_STOPPING));
++        return true;
++    }
++    int n = snprintf(text, size, run.format, run.name);
++    const int done = run.doneMB, total = run.totalMB;
++    if (n > 0 && n < size && total > 0) {
++        n += snprintf(text + n, size - n, "\n%d%%", (int)(done * 100LL / total));
++        const int seconds = (int)((clock() - run.start) / CLOCKS_PER_SEC);
++        if (n < size && seconds >= 15 && done > 0) {
++            const int left = (int)((long long)seconds * (total - done) / done);
++            n += snprintf(text + n, size - n, "   ");
++            if (n < size)
++                n += snprintf(text + n, size - n, _l(_STR_STORE_MINUTES_LEFT), left / 60 + 1);
++        }
++    }
++    if (n > 0 && n < size)
++        snprintf(text + n, size - n, "\n\n%s: %s", _l(circleAccepts ? _STR_CROSS : _STR_CIRCLE), _l(_STR_CANCEL));
++    return true;
++}
++
++// Runs job on the I/O worker and waits; what it left in run.result, or FM_ERR_MEMORY when it could not start
++static int runJob(void (*job)(void), int formatId, const char *name)
++{
++    run.job = job;
++    run.stop = 0;
++    run.doneMB = run.totalMB = 0;
++    run.name = name;
++    run.format = _l(formatId);
++    run.start = clock();
++    run.result = FM_ERR_MEMORY; // the worker never took it
++    run.busy = 1;
++    guiWaitBarTotal = guiWaitBarDone = 0;
++    guiHandleDeferedIO(&run.busy, "", IO_CUSTOM_SIMPLEACTION, reinterpret_cast<void *>(&runWorker), 0, &runStatus);
++    guiWaitBarTotal = guiWaitBarDone = 0;
++    readPads(); // the Cancel press is spent
++    return run.result;
++}
++
++static void runDone(int err, const char *name, int destMode)
++{
++    char msg[300];
++
++    if (err == FM_OK) {
++        snprintf(msg, sizeof(msg), _l(_STR_STORE_DONE), name);
++        guiShowToast(msg);
++        bdmRequestRescan(destMode);
++        ioPutRequest(IO_MENU_UPDATE_DEFFERED, &oplGetModule(destMode)->support->mode);
++    } else if (err == FM_ERR_STOPPED)
++        guiShowToastId(_STR_STORE_STOPPED);
++    else {
++        snprintf(msg, sizeof(msg), _l(_STR_FM_FAILED), name, _l(guiFileErrorText(err)));
++        guiMsgBox(msg, 0, NULL);
++    }
++}
++
++// Bytes one file can take on the internal drive, or -1 when it does not say
++static long long storeFree(int destMode)
++{
++    unsigned int o[4] = {0, 0, 0, 0};
++    const char *root = bdmModeMountedRoot(destMode);
++
++    if (root == NULL || fileXioDevctl(root, BDM_DEVCTL_VOLINFO, NULL, 0, o, sizeof(o)) != 0 || o[3] < 1 || o[3] > 4)
++        return -1;
++    const long long room = (long long)o[0] * o[2];
++    return o[3] != 4 && room > 0xFFFFFFFFLL ? 0xFFFFFFFFLL : room; // FAT32 takes no file over 4 GB
++}
++
++// How big it is and what is free, and the question. The size is 0 when it is not known.
++static int storeAsk(int question, const char *name, unsigned long long size, long long room)
++{
++    char msg[400], need[24], have[24];
++
++    dsSizeText(size >> 10, need, sizeof(need));
++    dsSizeText(room > 0 ? room >> 10 : 0, have, sizeof(have));
++    if (room >= 0 && size > (unsigned long long)room) {
++        snprintf(msg, sizeof(msg), _l(_STR_STORE_NO_ROOM), name, need, have);
++        guiMsgBox(msg, 0, NULL);
++        return 0;
++    }
++    if (size == 0)
++        snprintf(need, sizeof(need), "?");
++    snprintf(msg, sizeof(msg), _l(question), name, need);
++    return guiMsgBox(msg, 1, NULL) == 1;
++}
++
++static int storeReady(int *destMode)
++{
++    if (!gEnableWrite) {
++        guiMsgBox(_l(_STR_FM_READ_ONLY), 0, NULL);
++        return 0;
++    }
++    *destMode = storeDrive();
++    if (*destMode < 0) {
++        guiMsgBox(_l(_STR_STORE_NO_DRIVE), 0, NULL);
++        return 0;
++    }
++    return 1;
++}
++
++// ---- a game or an app ----
++
++static struct
++{
++    const store_plan_t *plan;
++    unsigned long long size;
++    long long room;
++    int part, fd;
++    char dst[320];
++} row;
++
++static void rowPartPath(int part, char *path)
++{
++    if (part == 0)
++        snprintf(path, 256, "%s", row.plan->src);
++    else
++        sbCreatePath(&row.plan->game, path, row.plan->prefix, "/", part);
++}
++
++static int rowParts(void)
++{
++    return row.plan->prefix[0] != '\0' && row.plan->game.format == GAME_FORMAT_USBLD ? row.plan->game.parts : 1;
++}
++
++static void rowMeasure(void)
++{
++    char path[256];
++
++    row.size = 0;
++    for (int part = 0; part < rowParts(); part++) {
++        rowPartPath(part, path);
++        if (!row.plan->isDir) {
++            const int fd = open(path, O_RDONLY);
++            const long long size = fd >= 0 ? seekAny64(fd, 0, SEEK_END) : 0;
++            if (fd < 0) {
++                run.result = FM_ERR_READ;
++                return;
++            }
++            close(fd);
++            if (size > 0) {
++                row.size += size;
++                continue;
++            }
++        } // a folder, or a card that cannot seek to the end (mmceman)
++        row.size += fmTreeSize(path, row.plan->isDir, NULL);
++    }
++    row.room = storeFree(row.plan->destMode);
++    run.result = fmExists(row.dst) ? FM_ERR_EXISTS : FM_OK;
++}
++
++static int rowRead(void *, void *buf, int len)
++{
++    char path[256];
++
++    for (;;) {
++        if (row.fd < 0) {
++            if (row.part >= rowParts())
++                return 0;
++            rowPartPath(row.part, path);
++            row.fd = open(path, O_RDONLY);
++            if (row.fd < 0)
++                return -1;
++        }
++        const int n = read(row.fd, buf, len);
++        if (n != 0)
++            return n;
++        close(row.fd);
++        row.fd = -1;
++        row.part++;
++    }
++}
++
++// The game's covers, unless they are there. A cover that does not copy is no reason to call the game failed.
++static void rowArt(void)
++{
++    char dir[200];
++    gm_delete_plan_t *files = static_cast<gm_delete_plan_t *>(malloc(sizeof(*files)));
++
++    if (files == NULL)
++        return;
++    gmListArt(files, row.plan->prefix, row.plan->game.startup);
++    snprintf(dir, sizeof(dir), "%sART", row.plan->dstPrefix);
++    if (files->count > 0 && storeMakeDirs(dir))
++        for (int i = 0; i < files->count && !run.stop; i++)
++            (void)fmCopy(files->files[i].path, 0, dir, NULL);
++    free(files);
++}
++
++static void rowCopy(void)
++{
++    if (!storeMakeDirs(row.plan->dstDir)) {
++        run.result = FM_ERR_WRITE;
++        return;
++    }
++    if (row.plan->isDir) {
++        run.result = fmCopy(row.plan->src, 1, row.plan->dstDir, &runCopyProgress) ? FM_OK : fmError();
++        return;
++    }
++    row.part = 0;
++    row.fd = -1;
++    run.result = storeStream(&rowRead, NULL, row.size, row.dst, &runProgress);
++    if (row.fd >= 0)
++        close(row.fd);
++    if (run.result == FM_OK && row.plan->prefix[0] != '\0')
++        rowArt();
++}
++
++void guiStoreRow(const store_plan_t *plan)
++{
++    int destMode;
++
++    if (!storeReady(&destMode))
++        return;
++    row.plan = plan;
++    if (!fmJoin(row.dst, sizeof(row.dst), plan->dstDir, plan->isDir ? fmBaseName(plan->src) : plan->dstName)) {
++        runDone(FM_ERR_NAME, plan->name, destMode);
++        return;
++    }
++    int err = destMode == plan->destMode ? runJob(&rowMeasure, _STR_STORE_LOOKING, plan->name) : FM_ERR_WRITE;
++    if (err != FM_OK || run.stop) {
++        runDone(run.stop ? FM_ERR_STOPPED : err, plan->name, destMode);
++        return;
++    }
++    if (!storeAsk(_STR_STORE_ASK, plan->name, row.size, row.room))
++        return;
++    err = runJob(&rowCopy, _STR_STORE_COPYING, plan->name);
++    runDone(err, plan->name, destMode);
++    opl_io_module_t *apps = oplGetModule(APP_MODE);
++    if (err == FM_OK && plan->isDir && apps != NULL && apps->support != NULL && apps->support->enabled) {
++        appRequestRescan();
++        ioPutRequest(IO_MENU_UPDATE_DEFFERED, &apps->support->mode);
++    }
++}
++
++// ---- the disc in the drive ----
++
++static struct
++{
++    disc_image_t image;
++    int dvd;
++    char dst[320];
++    char id[32];
++    char name[64]; // what it is stored as, until something else is typed: its title, or its ID
++} disc;
++
++// 16 tries, the later ones slower: as the achievements' disc check reads (rahash.cpp)
++static int discTries;
++static int discSectors(void *, store_u32 lba, store_u32 count, void *buf)
++{
++    sceCdRMode mode;
++
++    memset(&mode, 0, sizeof(mode));
++    mode.trycount = 32;
++    mode.datapattern = SCECdSecS2048;
++    for (int i = 0; i < discTries && !run.stop; i++) {
++        mode.spindlctrl = i < discTries / 2 ? SCECdSpinNom : SCECdSpinStm;
++        sceCdDiskReady(0);
++        if (!sceCdRead(lba, count, buf, &mode))
++            continue;
++        sceCdSync(0);
++        if (sceCdGetError() == SCECdErNO)
++            return 0;
++    }
++    return -1;
++}
++
++static void discMeasure(void)
++{
++    unsigned char *toc = static_cast<unsigned char *>(memalign(64, DISC_TOC_SIZE));
++    unsigned char *sector = static_cast<unsigned char *>(memalign(64, DISC_SECTOR));
++
++    char title[128];
++    if (titleLookup(disc.id, title, sizeof(title)))
++        titleFileName(title, disc.name, sizeof(disc.name));
++    if (disc.name[0] == '\0')
++        snprintf(disc.name, sizeof(disc.name), "%s", disc.id);
++    run.result = FM_ERR_MEMORY;
++    if (toc != NULL && sector != NULL) {
++        memset(toc, 0, DISC_TOC_SIZE);
++        sceCdDiskReady(0);
++        const int have = sceCdGetToc(toc);
++        sceCdSync(0);
++        discTries = 6; // a one-layer disc has nothing where layer 1 is looked for
++        run.result = discLayout(&discSectors, NULL, disc.dvd, have ? toc : NULL, sector, &disc.image.layout) ? FM_OK : FM_ERR_READ;
++        LOG("[STORE] disc: dvd=%d toc=%d need=%u want=%u layer1=%u\n", disc.dvd, have, disc.image.layout.need, disc.image.layout.want, disc.image.layout.layer1);
++    }
++    free(toc);
++    free(sector);
++}
++
++static int discRead(void *image, void *buf, int len)
++{
++    // Past the file system one try is enough: what does not read there is padding
++    discTries = disc.image.at < disc.image.layout.need ? 16 : 1;
++    return discImageRead(image, buf, len);
++}
++
++static unsigned long long discBytes(void)
++{
++    return (unsigned long long)disc.image.layout.want * DISC_SECTOR;
++}
++
++static void discCopy(void)
++{
++    char dir[320];
++
++    disc.image.read = &discSectors;
++    if (!fmParent(dir, sizeof(dir), disc.dst) || !storeMakeDirs(dir)) {
++        run.result = FM_ERR_WRITE;
++        return;
++    }
++    const int err = storeStream(&discRead, &disc.image, discBytes(), disc.dst, &runProgress);
++    run.result = run.stop && err == FM_ERR_READ ? (int)FM_ERR_STOPPED : err; // stopped between two tries
++    sceCdStop();
++    sceCdSync(0);
++}
++
++// The game with this ID on the internal drive's page, or NULL. The list is the page's own: no I/O, but the I/O worker
++// can replace it, so the name is copied under the lock.
++static int discAlreadyThere(int destMode, const char *id, char *name, int size)
++{
++    int found = 0;
++
++    guiLock();
++    item_list_t *support = oplGetModule(destMode)->support;
++    GameSource *gs = gsOf(support);
++    const int count = gs->count(support);
++    for (int i = 0; i < count && !found; i++) {
++        const char *startup = libListRowView(support, i) == LIB_VIEW_PS1 ? NULL : gs->startup(support, i);
++        const char *title = startup != NULL && !strcmp(startup, id) ? gs->name(support, i) : NULL;
++        if (title != NULL) {
++            storeName(name, size, title);
++            found = 1;
++        }
++    }
++    guiUnlock();
++    return found;
++}
++
++void guiStoreDisc(void)
++{
++    char boot[64], id[32], name[96], msg[400];
++    int destMode;
++
++    if (!storeReady(&destMode))
++        return;
++#ifdef RETROACHIEVEMENTS
++    if (discCheckBusy()) { // it reads the disc now
++        guiMsgBox(_l(_STR_RA_CHECK_RUNNING), 0, NULL);
++        return;
++    }
++#endif
++    const int found = sysGetDiscBootPath(boot, sizeof(boot), &guiRenderProbeFrame);
++    if (found == SYS_DISC_CANCELLED)
++        return;
++    if (found < 0) {
++        guiMsgBox(_l(_STR_DISC_LAUNCH_ERR), 0, NULL);
++        return;
++    }
++    const char *start = strrchr(boot, '\\');
++    start = start != NULL ? start + 1 : boot;
++    snprintf(id, sizeof(id), "%.*s", (int)strcspn(start, ";"), start);
++    if (discAlreadyThere(destMode, id, name, sizeof(name))) {
++        snprintf(msg, sizeof(msg), _l(_STR_STORE_AGAIN), name);
++        if (guiMsgBox(msg, 1, NULL) != 1)
++            return;
++    }
++
++    memset(&disc, 0, sizeof(disc));
++    disc.dvd = sceCdGetDiskType() != SCECdPS2CD;
++    snprintf(disc.id, sizeof(disc.id), "%s", id);
++    int err = runJob(&discMeasure, _STR_STORE_LOOKING, id);
++    if (err != FM_OK || run.stop) {
++        runDone(run.stop ? FM_ERR_STOPPED : err, id, destMode);
++        return;
++    }
++    if (!storeAsk(_STR_STORE_ASK_DISC, disc.name, discBytes(), storeFree(destMode)))
++        return;
++
++    snprintf(name, sizeof(name), "%s", disc.name);
++    opl_io_module_t *dest = oplGetModule(destMode);
++    for (;;) {
++        if (!guiShowKeyboard(name, 64))
++            return;
++        snprintf(disc.dst, sizeof(disc.dst), "%s%s/%s.iso", gsOf(dest->support)->prefix(dest->support), disc.dvd ? "DVD" : "CD", name);
++        const int why = !storeNameOk(name) ? _STR_FM_ERR_NAME : (fmExists(disc.dst) ? _STR_FM_ERR_EXISTS : 0);
++        if (why == 0)
++            break;
++        guiMsgBox(_l(why), 0, NULL);
++    }
++    err = runJob(&discCopy, _STR_STORE_COPYING, name);
++    runDone(err, name, destMode);
++}
+diff --git a/src/ui/menuitems.cpp b/src/ui/menuitems.cpp
+index 7baa0e76..f74aa125 100644
+--- a/src/ui/menuitems.cpp
++++ b/src/ui/menuitems.cpp
+@@ -118,6 +118,11 @@ static void itemExecSelect(struct menu_item *curMenu)
+     // call site, which is the only kind pad.c allows.
+     padRumbleFlush();
+ 
++    if (support && support->mode == DISC_MODE) {
++        if (curMenu->current)
++            menuLaunchDisc();
++        return;
++    }
+     if (support) {
+         if (support->enabled) {
+             if (curMenu->current) {
+@@ -385,6 +390,8 @@ void itemExecSquare(struct menu_item *curMenu)
+     // Folder browsing: a folder row has no info screen (#Size/#DiscType would stat a directory).
+     if (curMenu->current && curMenu->current->item.isFolder)
+         return;
++    if (curMenu->userdata != NULL && static_cast<item_list_t *>(curMenu->userdata)->mode == DISC_MODE)
++        return;
+     if (curMenu->current && gTheme->infoElems.first) {
+         // #Size is skipped while scrolling so the badges paint instantly; resolve it now (async).
+         // menuRequestInfoSize decides which rows need it (and is re-run on every info-page move).
+@@ -442,7 +449,7 @@ void itemExecFav(struct menu_item *curMenu)
+         return;
+ 
+     item_list_t *support = static_cast<item_list_t *>(curMenu->userdata);
+-    if (!support)
++    if (!support || support->mode == DISC_MODE)
+         return;
+ 
+     submenu_item_t *it = &curMenu->current->item;
+@@ -572,6 +579,10 @@ void itemExecTriangle(struct menu_item *curMenu)
+ 
+     item_list_t *support = static_cast<item_list_t *>(curMenu->userdata);
+ 
++    if (support && support->mode == DISC_MODE) {
++        menuDiscOptions();
++        return;
++    }
+     if (support) {
+         // A VCD is a POPSTARTER title, not a PS2-loader title. Route before the generic per-game
+         // settings branch: that branch loads/creates CFG state and exposes controls that can never
+diff --git a/src/ui/menusys.cpp b/src/ui/menusys.cpp
+index d04ede41..0848af8b 100644
+--- a/src/ui/menusys.cpp
++++ b/src/ui/menusys.cpp
+@@ -7,6 +7,7 @@
+ #include "include/sema_lock.h"
+ #include "include/diaglog.h"     // the hardware log, DIAG.TXT (RIPPS2 build 115)
+ #include "include/drivestatus.h" // Drive Status (RIPPS2 build 114)
++#include "include/guistore.h"
+ #include "include/guifilemgr.h"  // File Manager (after RIPPS2's Memory Files)
+ #include "include/opl.h"
+ #include "include/riptlite.h"
+@@ -40,6 +41,7 @@
+ #endif
+ #include "include/texcache.h"
+ #include "include/ioman.h"
++#include "include/hiddenpage.h"
+ #include "include/mmcesupport.h"
+ #include "include/sound.h"
+ #include "include/gamesource.h"
+@@ -88,6 +90,7 @@ enum MENU_IDs {
+     MENU_UPDATE,       // Check for Updates (src/ui/selfupdate.cpp)
+     MENU_DATE_TIME,
+     MENU_LAUNCH_NEUTRINO_DISC,
++    MENU_STORE_DISC, // the disc in the drive as an ISO on the internal drive (src/ui/guistore.cpp)
+ };
+ 
+ enum GAME_MENU_IDs {
+@@ -114,6 +117,7 @@ enum GAME_MENU_IDs {
+     GAME_RA_ACHIEVEMENTS,
+     GAME_RA_PATCHES,
+ #endif
++    GAME_STORE, // on the internal drive: last, for the same reason
+ };
+ 
+ enum APP_MENU_IDs {
+@@ -122,6 +126,7 @@ enum APP_MENU_IDs {
+     APP_GLOBAL_PS_SETTINGS,
+     APP_EMBER_GAME_SETTINGS,
+     APP_HIDE_GAME,
++    APP_STORE,
+ };
+ 
+ // global menu variables
+@@ -377,7 +382,7 @@ static int hiddenRowSource(item_list_t *support, int id, item_list_t **source, i
+         p1 = rec->kind == FAV_KIND_VCD || rec->kind == FAV_KIND_CUE;
+         n = rec->text;
+     } else {
+-        if (support->mode == APP_MODE || support->mode == HTTP_MODE)
++        if (support->mode == APP_MODE || support->mode == HTTP_MODE || support->mode == DISC_MODE)
+             return 0;
+         GameSource *gs = gsOf(support);
+         if (folderModeSupported(support->mode) && gs->hasGame()) {
+@@ -786,6 +791,33 @@ static void menuDeleteGame(submenu_list_t **submenu)
+         guiMsgBox("NULL Support object. Please report", 0, NULL);
+ }
+ 
++// Store on the internal drive (src/ui/guistore.cpp), for the row a menu is open for
++static int menuStoreOffered(void)
++{
++    menu_row_t row;
++
++    return menuRowCopy(&row) && !row.isFolder && storeOffered(row.support, row.id);
++}
++
++static void menuStoreRow(submenu_list_t **submenu)
++{
++    static store_plan_t plan;
++    menu_row_t row;
++
++    if (!menuRowCopy(&row) || row.support == NULL)
++        return;
++    if (!menuRowBeginEdit(&row)) // the plan reads the device's list
++        return;
++    const int planned = storePlan(row.support, row.id, &plan);
++    menuRowEndEdit();
++    if (!planned) {
++        guiMsgBox(_l(_STR_FM_ERR_READ), 0, NULL);
++        return;
++    }
++    menuCloseItemMenu(submenu);
++    guiStoreRow(&plan);
++}
++
+ // Waited-on load for the game-settings dialog path (gameMenuLoadConfig). Launch-time
+ // menuLoadConfig deliberately bypasses ioman below so foreground launch configuration can never
+ // sit behind queued device/list work. This queued variant stays for settings UI transitions.
+@@ -1736,6 +1768,7 @@ static void menuInitMainMenu(void)
+     submenuAppendItem(&mainMenu, -1, NULL, MENU_SETTINGS, _STR_SETTINGS);
+     submenuAppendItem(&mainMenu, -1, NULL, MENU_LAUNCH_PS2_DISC, _STR_LAUNCH_PS2_DISC);
+     submenuAppendItem(&mainMenu, -1, NULL, MENU_LAUNCH_NEUTRINO_DISC, _STR_LAUNCH_NEUTRINO_DISC);
++    submenuAppendItem(&mainMenu, -1, NULL, MENU_STORE_DISC, _STR_STORE_DISC);
+     submenuAppendItem(&mainMenu, -1, NULL, MENU_RANDOM_GAME, _STR_RANDOM_GAME);
+ #ifdef RETROACHIEVEMENTS
+     // The label follows RA Mode: a mode change rebuilds this menu (guisettings).
+@@ -1826,6 +1859,8 @@ void menuInitGameMenu(item_list_t *support)
+         (menuPatchSource(support->mode) || support->mode == FAV_MODE))
+         submenuAppendItem(&gameMenu, -1, NULL, GAME_RA_PATCHES, _STR_RA_PATCHES);
+ #endif
++    if (menuStoreOffered())
++        submenuAppendItem(&gameMenu, -1, NULL, GAME_STORE, _STR_STORE_ITEM);
+ 
+     gameMenuCurrent = gameMenu;
+ }
+@@ -1838,6 +1873,8 @@ void menuInitAppMenu(void)
+     // initialize the menu
+     submenuAppendItem(&appMenu, -1, NULL, APP_RENAME, _STR_RENAME);
+     submenuAppendItem(&appMenu, -1, NULL, APP_DELETE, _STR_DELETE);
++    if (menuStoreOffered())
++        submenuAppendItem(&appMenu, -1, NULL, APP_STORE, _STR_STORE_ITEM);
+ 
+     appMenuCurrent = appMenu;
+ }
+@@ -1868,6 +1905,8 @@ void menuInitVcdMenu(int isEmber, int readOnly)
+         submenuAppendItem(&appMenu, -1, NULL, GAME_RA_ACHIEVEMENTS, _STR_CAD_VIEW_ACHIEVEMENTS);
+     }
+ #endif
++    if (menuStoreOffered())
++        submenuAppendItem(&appMenu, -1, NULL, APP_STORE, _STR_STORE_ITEM);
+ 
+     appMenuCurrent = appMenu;
+ }
+@@ -1991,6 +2030,8 @@ static int menuDevicePageRank(const menu_item_t *item)
+ 
+     if (support->mode >= BDM_MODE && support->mode <= BDM_MODE_LAST)
+         return 0;
++    if (support->mode == DISC_MODE)
++        return 0; // added last: after the drives
+     if (isMmceMode(support->mode))
+         return 1;
+     if (support->mode == HDD_MODE)
+@@ -2467,6 +2508,53 @@ static void menuPrevH()
+         sfxPlay(SFX_CURSOR); // audio RPCs must not hold up config publication
+ }
+ 
++void menuLaunchDisc(void)
++{
++    // Pump a frame per poll: the drive can take seconds to answer with an empty tray, and
++    // this runs on the GUI thread, so without it the menu simply stops dead (issue #465).
++    // That same callback carries the cancel press back, and a wait the user ended on
++    // purpose is not an error -- returning quietly to the menu IS the acknowledgement.
++    int discResult = sysLaunchDisc(&guiRenderProbeFrame); // success never returns; <0 -> stay in OPL
++    if (discResult < 0 && discResult != SYS_DISC_CANCELLED)
++        guiMsgBox(_l(_STR_DISC_LAUNCH_ERR), 0, NULL);
++}
++
++static void menuNeutrinoDisc(void)
++{
++    struct UIItem discMethods[] = {
++        {UI_HEADER, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_LAUNCH_NEUTRINO_DISC}}},
++        {UI_BREAK},
++        {UI_BUTTON, 1, 1, 1, -1, 0, 0, {.label = {NULL, _STR_DISC_NEUTRINO}}},
++        {UI_BREAK},
++        {UI_BUTTON, 2, 1, 1, -1, 0, 0, {.label = {NULL, _STR_DISC_NEUTRINO_ESR}}},
++        {UI_TERMINATOR},
++    };
++    const int method = diaExecuteDialog(discMethods, 1, 1, NULL);
++    if (method == 1 || method == 2) {
++        const int result = sbLaunchDiscNeutrino(&guiRenderProbeFrame, method == 2);
++        if (result < 0 && result != SYS_DISC_CANCELLED)
++            guiMsgBox(_l(_STR_DISC_LAUNCH_ERR), 0, NULL);
++    }
++}
++
++// The Disc page's Triangle: what the Start menu can do with the disc, besides starting it (X)
++void menuDiscOptions(void)
++{
++    struct UIItem options[] = {
++        {UI_HEADER, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_DISC_PAGE}}},
++        {UI_BREAK},
++        {UI_BUTTON, 1, 1, 1, -1, 0, 0, {.label = {NULL, _STR_STORE_ITEM}}},
++        {UI_BREAK},
++        {UI_BUTTON, 2, 1, 1, -1, 0, 0, {.label = {NULL, _STR_LAUNCH_NEUTRINO_DISC}}},
++        {UI_TERMINATOR},
++    };
++    const int picked = diaExecuteDialog(options, 1, 1, NULL);
++    if (picked == 1 && menuCheckParentalLock() == 0)
++        guiStoreDisc();
++    else if (picked == 2)
++        menuNeutrinoDisc();
++}
++
+ // Random Game (RIPPS2 build 115, akilluminati47): put the cursor on a random game of the page the
+ // user paused on. It never launches; X does that, after the user has seen what came up.
+ static int menuRandomGame(void)
+@@ -3408,28 +3496,12 @@ void menuHandleInputMenu()
+         } else
+ #endif
+             if (id == MENU_LAUNCH_PS2_DISC) {
+-            // Pump a frame per poll: the drive can take seconds to answer with an empty tray, and
+-            // this runs on the GUI thread, so without it the menu simply stops dead (issue #465).
+-            // That same callback carries the cancel press back, and a wait the user ended on
+-            // purpose is not an error -- returning quietly to the menu IS the acknowledgement.
+-            int discResult = sysLaunchDisc(&guiRenderProbeFrame); // success never returns; <0 -> stay in OPL
+-            if (discResult < 0 && discResult != SYS_DISC_CANCELLED)
+-                guiMsgBox(_l(_STR_DISC_LAUNCH_ERR), 0, NULL);
++            menuLaunchDisc();
+         } else if (id == MENU_LAUNCH_NEUTRINO_DISC) {
+-            struct UIItem discMethods[] = {
+-                {UI_HEADER, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_LAUNCH_NEUTRINO_DISC}}},
+-                {UI_BREAK},
+-                {UI_BUTTON, 1, 1, 1, -1, 0, 0, {.label = {NULL, _STR_DISC_NEUTRINO}}},
+-                {UI_BREAK},
+-                {UI_BUTTON, 2, 1, 1, -1, 0, 0, {.label = {NULL, _STR_DISC_NEUTRINO_ESR}}},
+-                {UI_TERMINATOR},
+-            };
+-            const int method = diaExecuteDialog(discMethods, 1, 1, NULL);
+-            if (method == 1 || method == 2) {
+-                const int result = sbLaunchDiscNeutrino(&guiRenderProbeFrame, method == 2);
+-                if (result < 0 && result != SYS_DISC_CANCELLED)
+-                    guiMsgBox(_l(_STR_DISC_LAUNCH_ERR), 0, NULL);
+-            }
++            menuNeutrinoDisc();
++        } else if (id == MENU_STORE_DISC) {
++            if (menuCheckParentalLock() == 0)
++                guiStoreDisc();
+         } else if (id == MENU_RANDOM_GAME) {
+             refreshMenuPosition();
+             guiLock(); // the IO worker replaces a device's list under this lock; the pick walks it twice
+@@ -4279,6 +4351,10 @@ void menuHandleInputMain()
+     // or two during a settings apply or a stall and comes back, and moving the user then is #806.
+     if (selected_item != NULL && !menuItemShown(selected_item->item) && (gAllGames || menuIsFavPage(selected_item)))
+         refreshMenuPosition();
++    // An unplugged drive's page is left after a few seconds, once it is clear that it is not coming back.
++    static int hiddenFrames;
++    if (selected_item != NULL && hiddenPageLeave(&hiddenFrames, !menuItemShown(selected_item->item), ioHasPendingRequests()))
++        refreshMenuPosition();
+     item_list_t *support = selected_item != NULL && selected_item->item != NULL ? static_cast<item_list_t *>(selected_item->item->userdata) : NULL;
+     int viewPending = support != NULL && libViewPending(support->mode);
+ 
+@@ -4853,6 +4929,8 @@ void menuHandleInputGameMenu()
+             menuDeleteGame(&gameMenu);
+         } else if (menuID == GAME_HIDE_GAME) {
+             menuHideGame(&gameMenu, gameMenuCurrent->item.text_id == _STR_HIDE_GAME); // what the menu offered
++        } else if (menuID == GAME_STORE) {
++            menuStoreRow(&gameMenu);
+         }
+         // so the exit press wont propagate twice
+         readPads();
+@@ -4972,6 +5050,8 @@ void menuHandleInputAppMenu()
+             menuReleaseConfig(itemConfig);
+         } else if (menuID == APP_HIDE_GAME) {
+             menuHideGame(&appMenu, appMenuCurrent->item.text_id == _STR_HIDE_GAME); // what the menu offered
++        } else if (menuID == APP_STORE) {
++            menuStoreRow(&appMenu);
+ #ifdef RETROACHIEVEMENTS
+         } else if (menuID == GAME_RA_CHECK) {
+             menuCheckSelectedGameSupport();
 diff --git a/tests/host/test_crossbar.cpp b/tests/host/test_crossbar.cpp
 new file mode 100644
 index 00000000..91774cd7
@@ -1240,6 +3794,148 @@ index 00000000..91774cd7
 +    CHECK(xbPulse(0) < 0.001f && xbPulse(1.2f) > 0.999f);
 +    TEST_DONE("crossbar");
 +}
+diff --git a/tests/host/test_discpage.cpp b/tests/host/test_discpage.cpp
+new file mode 100644
+index 00000000..2bdaca1d
+--- /dev/null
++++ b/tests/host/test_discpage.cpp
+@@ -0,0 +1,107 @@
++// The Disc page's decisions (include/discpage.h), look by look.
++#define DISCPAGE_HOST_TEST
++#include "include/discpage.h"
++#include "check.h"
++
++static disc_page_t p;
++static int look(int seen, int times = 1, int moved = 0)
++{
++    int act = DISC_PAGE_NOTHING;
++    for (int i = 0; i < times; i++) {
++        const int now = discPageLook(&p, seen, moved);
++        if (now != DISC_PAGE_NOTHING) {
++            CHECK(act == DISC_PAGE_NOTHING); // one thing at a time
++            act = now;
++        }
++    }
++    return act;
++}
++static void insert()
++{
++    p = {};
++    CHECK(look(DISC_SEEN_WORKING, 5) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_GAME) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_GAME) == DISC_PAGE_READ);
++    CHECK(look(DISC_SEEN_GAME, 50) == DISC_PAGE_NOTHING); // asked for once
++    CHECK(!p.shown);
++    CHECK(discPageRead(&p, 1) == DISC_PAGE_NOTHING);
++    CHECK(p.shown);
++}
++
++int main()
++{
++    // An empty drive is woken once, and then left alone
++    CHECK(look(DISC_SEEN_NONE) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_NONE) == DISC_PAGE_WAKE);
++    CHECK(look(DISC_SEEN_NONE, 1000) == DISC_PAGE_NOTHING);
++    // ...a disc that had stopped turns up after that
++    CHECK(look(DISC_SEEN_WORKING, 3) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_GAME, 2) == DISC_PAGE_READ);
++
++    // In, and out again
++    insert();
++    CHECK(look(DISC_SEEN_NONE, 1, 1) == DISC_PAGE_HIDE);
++    CHECK(look(DISC_SEEN_NONE, 100, 1) == DISC_PAGE_NOTHING); // the tray stays open
++    CHECK(look(DISC_SEEN_NONE, 100) == DISC_PAGE_NOTHING);    // closed, empty: not woken, it looked by itself
++    CHECK(look(DISC_SEEN_GAME, 2) == DISC_PAGE_READ);
++
++    // The disc stops turning: the page stays
++    insert();
++    CHECK(look(DISC_SEEN_NONE, 5000) == DISC_PAGE_NOTHING);
++    CHECK(p.shown);
++    // ...and is there when it turns again, for a launch: read once more, page still up
++    CHECK(look(DISC_SEEN_WORKING, 4) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_GAME, 2) == DISC_PAGE_READ);
++    CHECK(p.shown);
++    CHECK(discPageRead(&p, 1) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_GAME, 100) == DISC_PAGE_NOTHING);
++
++    // Taken out so fast that no look saw the tray: the drive starts over and finds nothing
++    insert();
++    CHECK(look(DISC_SEEN_WORKING, 3) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_NONE, DISC_PAGE_GONE - 1) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_NONE) == DISC_PAGE_HIDE);
++    // ...or a film
++    insert();
++    CHECK(look(DISC_SEEN_WORKING) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_OTHER, 2) == DISC_PAGE_HIDE);
++    CHECK(look(DISC_SEEN_GAME, 100) == DISC_PAGE_NOTHING); // nonsense from the same disc
++    CHECK(look(DISC_SEEN_NONE, 1, 1) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_GAME, 2) == DISC_PAGE_READ);
++
++    // Other discs have no page
++    p = {};
++    CHECK(look(DISC_SEEN_OTHER, 100) == DISC_PAGE_NOTHING);
++    CHECK(!p.shown);
++
++    // A disc that cannot be read is tried a few times
++    p = {};
++    for (int i = 0; i < DISC_PAGE_TRIES; i++) {
++        CHECK(look(DISC_SEEN_GAME, 2) == DISC_PAGE_READ);
++        CHECK(discPageRead(&p, 0) == DISC_PAGE_NOTHING);
++    }
++    CHECK(look(DISC_SEEN_GAME, 1000) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_NONE, 1, 1) == DISC_PAGE_NOTHING); // cleaned, put back: tried again
++    CHECK(look(DISC_SEEN_GAME, 2) == DISC_PAGE_READ);
++    CHECK(discPageRead(&p, 0) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_GAME, 2) == DISC_PAGE_READ);
++    // The second read of a shown disc fails: it is another one, or gone
++    insert();
++    CHECK(look(DISC_SEEN_WORKING) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_GAME, 2) == DISC_PAGE_READ);
++    CHECK(discPageRead(&p, 0) == DISC_PAGE_HIDE);
++
++    // Out while it is read: whatever the read says, the next look hides it
++    p = {};
++    CHECK(look(DISC_SEEN_GAME, 2) == DISC_PAGE_READ);
++    CHECK(discPageRead(&p, 1) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_NONE, 1, 1) == DISC_PAGE_HIDE);
++
++    // One odd answer (the library was busy) changes nothing
++    insert();
++    CHECK(look(DISC_SEEN_NONE) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_OTHER) == DISC_PAGE_NOTHING);
++    CHECK(look(DISC_SEEN_GAME, 10) == DISC_PAGE_NOTHING);
++    CHECK(p.shown);
++    TEST_DONE("discpage");
++}
+diff --git a/tests/host/test_hiddenpage.cpp b/tests/host/test_hiddenpage.cpp
+new file mode 100644
+index 00000000..4f526ab5
+--- /dev/null
++++ b/tests/host/test_hiddenpage.cpp
+@@ -0,0 +1,23 @@
++// hiddenpage: a page whose drive is gone is left after about 3 s, not on a stall (include/hiddenpage.h).
++#include "../../include/hiddenpage.h"
++#include "check.h"
++
++int main()
++{
++    int frames = 0, left = 0;
++    for (int i = 0; i < 1000; i++) // a page that is shown is never left
++        left += hiddenPageLeave(&frames, 0, 0);
++    CHECK(left == 0);
++    for (int i = 0; i < HIDDEN_PAGE_FRAMES - 1; i++) // a stall: hidden for a moment, then back
++        left += hiddenPageLeave(&frames, 1, 0);
++    CHECK(left == 0 && hiddenPageLeave(&frames, 0, 0) == 0 && frames == 0);
++    for (int i = 0; i < 5000; i++) // start-up: the drivers are still loading
++        left += hiddenPageLeave(&frames, 1, 1);
++    CHECK(left == 0);
++    int at = 0;
++    for (int i = 1; i <= HIDDEN_PAGE_FRAMES * 2 && at == 0; i++) // gone, with a short poll of the drives every second
++        if (hiddenPageLeave(&frames, 1, i % 60 < 3))
++            at = i;
++    CHECK(at >= HIDDEN_PAGE_FRAMES && at < HIDDEN_PAGE_FRAMES + 20);
++    TEST_DONE("hiddenpage");
++}
 diff --git a/tests/host/test_selfpath.cpp b/tests/host/test_selfpath.cpp
 new file mode 100644
 index 00000000..fa7064ec
@@ -1301,3 +3997,357 @@ index 00000000..fa7064ec
 +    CHECK(may("exit pathway: X\n") && may("exit path"));
 +    TEST_DONE("selfpath");
 +}
+diff --git a/tests/host/test_storefile.cpp b/tests/host/test_storefile.cpp
+new file mode 100644
+index 00000000..164135de
+--- /dev/null
++++ b/tests/host/test_storefile.cpp
+@@ -0,0 +1,260 @@
++// Store on the internal drive: storeStream on a real folder, and disc layouts made up sector by sector.
++#define STOREFILE_HOST_TEST
++#define FILEMGR_HOST_TEST
++#include <string>
++#include <vector>
++#include <map>
++#include <sys/types.h>
++#ifndef __APPLE__
++static long long hostSeek64(int fd, long long off, int whence);
++#define lseek64 hostSeek64
++#endif
++#include "src/core/filemgr.cpp"
++#undef FM_PATH
++#include "src/core/storefile.cpp"
++#undef lseek64
++static long long hostSeek64(int fd, long long off, int whence) { return lseek(fd, off, whence); }
++#include "check.h"
++
++// ---- a source of n bytes, a few at a time ----
++struct Source
++{
++    long long n;
++    int step;
++    long long failAt, at;
++};
++static unsigned char byteAt(long long i) { return (unsigned char)(i * 7 + (i >> 9)); }
++static int sourceRead(void *ctx, void *buf, int len)
++{
++    Source *s = (Source *)ctx;
++    if (s->failAt >= 0 && s->at >= s->failAt)
++        return -1;
++    int r = len < s->step ? len : s->step;
++    if (r > s->n - s->at)
++        r = (int)(s->n - s->at);
++    for (int i = 0; i < r; i++)
++        ((unsigned char *)buf)[i] = byteAt(s->at + i);
++    s->at += r;
++    return r;
++}
++static int stopAfter, progressCalls;
++static unsigned long long lastDone;
++static int progress(unsigned long long done, unsigned long long)
++{
++    if (progressCalls > 0 && done < lastDone)
++        g_failures++;
++    lastDone = done;
++    return ++progressCalls != stopAfter;
++}
++static bool same(const std::string &path, long long n)
++{
++    FILE *f = fopen(path.c_str(), "rb");
++    if (!f)
++        return false;
++    long long i = 0;
++    int c;
++    bool ok = true;
++    while ((c = fgetc(f)) != EOF)
++        ok = ok && c == byteAt(i++);
++    fclose(f);
++    return ok && i == n;
++}
++static bool there(const std::string &path) { return access(path.c_str(), F_OK) == 0; }
++
++static int store(const std::string &dst, long long n, unsigned long long says, int step, long long failAt = -1, int stop = 0)
++{
++    Source s = {n, step, failAt, 0};
++    stopAfter = stop;
++    progressCalls = 0;
++    lastDone = 0;
++    return storeStream(sourceRead, &s, says, dst.c_str(), progress);
++}
++
++// ---- a disc ----
++struct Disc
++{
++    store_u32 readable; // sectors the drive can read
++    store_u32 bad = 0xFFFFFFFF;
++    std::map<store_u32, store_u32> volumes; // sector of a descriptor -> its volume size
++    int reads = 0;
++};
++static int discRead(void *ctx, store_u32 lba, store_u32 count, void *buf)
++{
++    Disc *d = (Disc *)ctx;
++    d->reads++;
++    if (lba + count > d->readable || (d->bad >= lba && d->bad < lba + count))
++        return -1;
++    memset(buf, 0xAA, count * DISC_SECTOR);
++    for (store_u32 i = 0; i < count; i++) {
++        unsigned char *p = (unsigned char *)buf + i * DISC_SECTOR;
++        const store_u32 at = lba + i;
++        p[100] = at, p[101] = at >> 8, p[102] = at >> 16;
++        auto v = d->volumes.find(at);
++        if (v != d->volumes.end()) {
++            p[0] = 1;
++            memcpy(p + 1, "CD001", 5);
++            p[80] = v->second, p[81] = v->second >> 8, p[82] = v->second >> 16, p[83] = v->second >> 24;
++        }
++    }
++    return 0;
++}
++static std::vector<unsigned char> dvdToc(int layers, store_u32 pressed)
++{
++    std::vector<unsigned char> toc(DISC_TOC_SIZE, 0);
++    const store_u32 last = 0x30000 + pressed - 1;
++    toc[14] = layers == 2 ? 0x21 : 0x01;
++    toc[17] = 0x03;
++    toc[21] = last >> 16, toc[22] = last >> 8, toc[23] = last;
++    return toc;
++}
++static std::vector<unsigned char> cdToc(store_u32 sectors)
++{
++    std::vector<unsigned char> toc(DISC_TOC_SIZE, 0);
++    auto b = [](int v) { return (unsigned char)((v / 10) << 4 | v % 10); };
++    const int at = sectors + 150;
++    toc[2] = 0xA0, toc[12] = 0xA1, toc[17] = 1, toc[22] = 0xA2;
++    toc[27] = b(at / 75 / 60), toc[28] = b(at / 75 % 60), toc[29] = b(at % 75);
++    return toc;
++}
++static unsigned char sector[DISC_SECTOR];
++
++int main()
++{
++    char tmpl[] = "/tmp/storeXXXXXX";
++    const std::string dir = mkdtemp(tmpl);
++
++    // whole copies, in odd steps, with and without a known size, under a block, on its edge and over it
++    int k = 0;
++    for (long long n : {1LL, 2048LL, (long long)STORE_BUFFER, STORE_BUFFER + 1LL, 3LL * STORE_BUFFER - 5})
++        for (int known = 0; known < 2; known++) {
++            const std::string dst = dir + "/ok" + std::to_string(k++) + ".iso";
++            CHECK(store(dst, n, known ? n : 0, 65535) == FM_OK);
++            CHECK(same(dst, n));
++            CHECK(!there(dst + STORE_PART));
++            CHECK(lastDone == (unsigned long long)n);
++        }
++    // never over a file; the file stays
++    CHECK(store(dir + "/ok0.iso", 500, 500, 100) == FM_ERR_EXISTS);
++    CHECK(same(dir + "/ok0.iso", 1));
++    // a source that fails, ends early, runs long or gives nothing; a stop: nothing is left
++    const std::string no = dir + "/no.iso";
++    CHECK(store(no, 900000, 900000, 65536, 300000) == FM_ERR_READ);
++    CHECK(store(no, 900000, 900001, 65536) == FM_ERR_READ);
++    CHECK(store(no, 900001, 900000, 65536) == FM_ERR_READ);
++    CHECK(store(no, 0, 0, 65536) == FM_ERR_READ);
++    CHECK(store(no, 900000, 900000, 65536, -1, 2) == FM_ERR_STOPPED);
++    CHECK(!there(no) && !there(no + STORE_PART));
++    // pressed when everything is written: the copy counts
++    CHECK(store(no, 1000, 1000, 65536, -1, 3) == FM_OK);
++    CHECK(same(no, 1000));
++    // left by a power cut: written anew
++    FILE *f = fopen((dir + "/cut.iso" STORE_PART).c_str(), "wb");
++    fputs("half of something much longer than ten", f);
++    fclose(f);
++    CHECK(store(dir + "/cut.iso", 10, 10, 3) == FM_OK);
++    CHECK(same(dir + "/cut.iso", 10) && !there(dir + "/cut.iso" STORE_PART));
++    // a folder that is not there
++    CHECK(store(dir + "/none/x.iso", 10, 10, 3) == FM_ERR_WRITE);
++
++    CHECK(storeMakeDirs((dir + "/A/B/C").c_str()) && there(dir + "/A/B/C"));
++    CHECK(storeMakeDirs((dir + "/A/B/C/").c_str()));
++    CHECK(storeMakeDirs((dir + "/DVD/").c_str()) && there(dir + "/DVD"));
++    CHECK(!storeMakeDirs((dir + "/ok0.iso/x").c_str()));
++
++    for (const char *good : {"SLUS_203.12", "Ico", "Ratchet & Clank - Going Commando", "Jak 3 (USA)"})
++        CHECK(storeNameOk(good));
++    for (const char *bad : {"", " x", "x ", "x.", ".x", "a/b", "a:b", "a*b", "a?b", "a\"b", "a<b", "a|b", "a\\b", "a\tb"})
++        CHECK(!storeNameOk(bad));
++    CHECK(!storeNameOk(std::string(120, 'x').c_str()) && storeNameOk(std::string(118, 'x').c_str()));
++
++    disc_layout_t l;
++    { // CD: the table's end counts, padding after the file system may not read
++        Disc d;
++        d.readable = 300000 - 152;
++        d.volumes[16] = 290000;
++        auto toc = cdToc(300000);
++        CHECK(discLayout(discRead, &d, 0, toc.data(), sector, &l));
++        CHECK(l.need == 290000 && l.want == 300000 && l.layer1 == 0);
++        CHECK(discLayout(discRead, &d, 0, NULL, sector, &l) && l.need == 290000 && l.want == 290000);
++        toc[22] = 0x01; // not the lead-out
++        CHECK(discLayout(discRead, &d, 0, toc.data(), sector, &l) && l.want == 290000);
++    }
++    { // one-layer DVD, with a table: nothing past its end is asked for
++        Disc d;
++        d.readable = 2000000;
++        d.volumes[16] = 2000000;
++        CHECK(discLayout(discRead, &d, 1, dvdToc(1, 2000000).data(), sector, &l));
++        CHECK(l.need == 2000000 && l.want == 2000000 && l.layer1 == 0 && d.reads == 1);
++        // without one, the sector after it is tried and does not answer
++        CHECK(discLayout(discRead, &d, 1, NULL, sector, &l) && l.want == 2000000 && l.layer1 == 0);
++        // more is pressed than the descriptor says
++        d.volumes[16] = 1500000;
++        CHECK(discLayout(discRead, &d, 1, dvdToc(1, 2000000).data(), sector, &l));
++        CHECK(l.need == 1500000 && l.want == 2000000);
++        // a table from nowhere is left out of it
++        std::vector<unsigned char> junk(DISC_TOC_SIZE, 0xFF);
++        CHECK(discLayout(discRead, &d, 1, junk.data(), sector, &l) && l.want == 1500000);
++    }
++    { // two layers
++        Disc d;
++        d.readable = 4000000;
++        d.volumes[16] = 2084960;
++        d.volumes[2084960] = 1900000;
++        for (int table = 0; table < 2; table++) {
++            CHECK(discLayout(discRead, &d, 1, table ? dvdToc(2, 2084944).data() : NULL, sector, &l));
++            CHECK(l.layer1 == 2084944 && l.need == 2084944 + 1900000 && l.want == 2084960 + 1900000);
++        }
++        // the second layer does not answer: refused, never stored by half
++        d.bad = 2084960;
++        CHECK(!discLayout(discRead, &d, 1, dvdToc(2, 2084944).data(), sector, &l));
++    }
++    { // not a disc with files
++        Disc d;
++        d.readable = 1000;
++        CHECK(!discLayout(discRead, &d, 1, NULL, sector, &l));
++        d.volumes[16] = 5;
++        CHECK(!discLayout(discRead, &d, 1, NULL, sector, &l));
++        d.volumes[16] = 0xF0000000;
++        CHECK(!discLayout(discRead, &d, 0, NULL, sector, &l));
++    }
++    // a small disc through both halves: every sector in its place, unreadable padding as zeros
++    for (store_u32 bad : {0xFFFFFFFFu, 350u, 420u, 299u}) {
++        Disc d;
++        d.readable = 450;
++        d.bad = bad;
++        d.volumes[16] = 300;
++        disc_image_t img = {};
++        img.read = discRead;
++        img.ctx = &d;
++        img.layout = {300, 500, 0};
++        const std::string dst = dir + "/disc" + std::to_string(bad) + ".iso";
++        const int err = storeStream(discImageRead, &img, 500ull * DISC_SECTOR, dst.c_str(), NULL);
++        if (bad == 299) { // a file could be there
++            CHECK(err == FM_ERR_READ && !there(dst) && !there(dst + STORE_PART));
++            continue;
++        }
++        CHECK(err == FM_OK);
++        FILE *in = fopen(dst.c_str(), "rb");
++        for (store_u32 i = 0; in && i < 500; i++) {
++            unsigned char p[DISC_SECTOR];
++            CHECK(fread(p, 1, DISC_SECTOR, in) == DISC_SECTOR);
++            if (i < 300)
++                CHECK(p[100] == (i & 255) && p[101] == i >> 8 && p[103] == 0xAA);
++            else
++                CHECK(p[103] == 0 || (p[100] == (i & 255) && p[101] == i >> 8));
++        }
++        if (in)
++            fclose(in);
++    }
++
++    { // a folder's copy stopped from its progress: nothing is left of it
++        CHECK(storeMakeDirs((dir + "/APP/data").c_str()));
++        CHECK(store(dir + "/APP/data/a.bin", 700000, 0, 65536) == FM_OK);
++        CHECK(store(dir + "/APP/x.elf", 700000, 0, 65536) == FM_OK);
++        CHECK(fmCopy((dir + "/APP").c_str(), 1, (dir + "/A").c_str(), [](const char *, unsigned long long done, unsigned long long) { if (done > 800000) fmStop(); }) == 0);
++        CHECK(fmError() == FM_ERR_STOPPED && !there(dir + "/A/APP"));
++        CHECK(fmCopy((dir + "/APP").c_str(), 1, (dir + "/A").c_str(), NULL) == 1 && same(dir + "/A/APP/data/a.bin", 700000));
++    }
++    CHECK(system(("rm -rf " + dir).c_str()) == 0);
++    TEST_DONE("storefile");
++}
+diff --git a/tests/host/test_titlelist.cpp b/tests/host/test_titlelist.cpp
+new file mode 100644
+index 00000000..257c4d58
+--- /dev/null
++++ b/tests/host/test_titlelist.cpp
+@@ -0,0 +1,69 @@
++// titles.txt: every line is found, nothing else is.
++#define TITLELIST_HOST_TEST
++#include "src/core/titlelist.cpp"
++#include <string>
++#include <vector>
++#include "check.h"
++
++static std::string write(const std::vector<std::string> &lines, const char *eol)
++{
++    static int k;
++    const std::string path = "/tmp/titles_" + std::to_string(getpid()) + "_" + std::to_string(k++);
++    FILE *f = fopen(path.c_str(), "wb");
++    for (const auto &l : lines)
++        fprintf(f, "%s%s", l.c_str(), eol);
++    fclose(f);
++    return path;
++}
++static std::string find(const std::string &path, const char *id)
++{
++    char out[128] = "";
++    return titleFind(path.c_str(), id, out, sizeof(out)) ? out : "-";
++}
++
++int main()
++{
++    for (const char *eol : {"\n", "\r\n"})
++        for (int count : {0, 1, 2, 3, 7, 64, 1500}) {
++            std::vector<std::string> lines, ids;
++            for (int i = 0; i < count; i++) {
++                char id[40];
++                snprintf(id, sizeof(id), "SLUS_%03d.%02d", 200 + i * 2 / 100, i * 2 % 100);
++                ids.push_back(id);
++                lines.push_back(std::string(id) + " " + std::string(1 + i * 37 % 110, 'a' + i % 26) + std::to_string(i));
++            }
++            const std::string path = write(lines, eol);
++            for (int i = 0; i < count; i++)
++                CHECK(find(path, ids[i].c_str()) == lines[i].substr(12));
++            for (int i = 0; i < count; i++) { // the odd numbers in between are not there
++                char id[40];
++                snprintf(id, sizeof(id), "SLUS_%03d.%02d", 200 + (i * 2 + 1) / 100, (i * 2 + 1) % 100);
++                CHECK(find(path, id) == "-");
++            }
++            CHECK(find(path, "AAAA_000.00") == "-" && find(path, "ZZZZ_999.99") == "-");
++            CHECK(find(path, "SLUS_200.0") == "-" && find(path, "") == "-" && find(path, "SLUS_200.001") == "-");
++            unlink(path.c_str());
++        }
++    CHECK(find("/nowhere/titles.txt", "SLUS_200.00") == "-");
++    { // not our file: no name, and no end that is never reached
++        const std::string path = write({std::string(5000, 'x')}, "\n");
++        CHECK(find(path, "SLUS_200.00") == "-");
++        unlink(path.c_str());
++    }
++
++    auto name = [](const char *in, int size = 64) {
++        char out[64];
++        titleFileName(in, out, size);
++        return std::string(out);
++    };
++    CHECK(name("Ico") == "Ico");
++    CHECK(name("Ratchet & Clank: Going Commando") == "Ratchet & Clank - Going Commando");
++    CHECK(name(".hack//Infection") == "hack--Infection");
++    CHECK(name("What? \"Now\" <x> *") == "What 'Now' x");
++    CHECK(name("Vol. 1...") == "Vol. 1");
++    CHECK(name("  a   b ") == "a b");
++    CHECK(name("???") == "" && name("") == "");
++    CHECK(name("abcdef", 4) == "abc");
++    CHECK(name("ab: cd", 5) == "ab -" || name("ab: cd", 5) == "ab");
++    TEST_DONE("titlelist");
++}
+diff --git a/tools/assets.py b/tools/assets.py
+index bfa73e4b..aba9569f 100755
+--- a/tools/assets.py
++++ b/tools/assets.py
+@@ -44,7 +44,7 @@ Galician German Greek Hungarian Indonesian Italian Japanese Korean Laotian Persi
+ Portuguese_BR Romana Russian Ryukyuan SChinese Serbian Spanish Swedish TChinese Turkish Vietnamese""".split()
+ 
+ PNG_ASSETS = """load0 load1 load2 load3 load4 load5 load6 load7 usb usb_bd ilk_bd
+-m4s_bd hdd_bd mmce hdd eth udp_bd udp_fs app cross triangle circle square select start left right
++m4s_bd hdd_bd mmce disc_drive hdd eth udp_bd udp_fs app cross triangle circle square select start left right
+ cover disc screen coverapp missing screens
+ ELF HDL ISO VCD ZSO UL CUE EXE BIN APPS CD DVD Aspect_s Aspect_w Aspect_w1
+ Aspect_w2 Rating_0

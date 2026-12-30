@@ -1,5 +1,7 @@
 # Tidebar Motion for RiptOPL
 
+> **This is the test branch.** The new features below were tested in the PCSX2 emulator, not yet fully on a real PS2. The tested version is on the [main branch](https://github.com/Trevor792221/RiptOPL-XMB/tree/main).
+
 A PS3-style crossbar for the PS2: a theme with its own icons and backgrounds, plus a modified copy of [RiptOPL](https://github.com/NathanNeurotic/RiptOPL) that animates it.
 
 ![Tidebar Motion](preview/preview.png)
@@ -16,6 +18,17 @@ A PS3-style crossbar for the PS2: a theme with its own icons and backgrounds, pl
 - Each game shows its own disc art if you have it, or a plain disc if not.
 - Exiting a game comes back to this RiptOPL instead of the PS2 browser.
 
+New on this branch:
+
+- [The USB page](#usb-drives) appears when a drive is plugged in and goes away when it is removed.
+- [The Disc page](#the-disc-page) does the same for a PS2 disc and shows the game's title.
+- [Store on Internal Drive](#store-games-and-apps-on-the-internal-drive) copies a game or app from USB, a CD, a DVD or a PSxMemCard's SD card.
+- 12,814 disc titles are included, and a [Windows tool](#covers) fetches the covers.
+
+![Storing a disc](preview/disc-page.png)
+
+The pictures are from the emulator, with a made-up test disc and covers.
+
 ## What's in here
 
 | Folder | Contents |
@@ -23,14 +36,15 @@ A PS3-style crossbar for the PS2: a theme with its own icons and backgrounds, pl
 | `download/` | The ready-made USB zip, with everything needed to install |
 | `APPS/` | `APP_RIPTOPLCROSSBAR`, the modified RiptOPL (RetroAchievements edition, unpacked) |
 | `THM/` | `thm_TidebarMotion`, the theme |
-| `source/` | `crossbar.patch`, every change made to RiptOPL |
-| `licenses/` | RiptOPL's license and credits |
+| `Covers/` | The Windows tool that fetches covers |
+| `source/` | `crossbar.patch`, every change made to RiptOPL, and `make_titles.py`, which made the title list |
+| `licenses/` | Licenses and credits for RiptOPL and the title list |
 
 The theme needs this build to move. In the normal RiptOPL it shows as a plain list.
 
 ## Download
 
-**[Download RiptOPL-Crossbar-USB.zip](https://github.com/Trevor792221/RiptOPL-XMB/raw/main/download/RiptOPL-Crossbar-USB.zip)**
+**[Download the test version of RiptOPL-Crossbar-USB.zip](https://github.com/Trevor792221/RiptOPL-XMB/raw/test/download/RiptOPL-Crossbar-USB.zip)**
 
 The folders inside are laid out for a USB drive, so there is nothing to rearrange.
 
@@ -42,6 +56,8 @@ Keep your normal RiptOPL. This one runs beside it.
 2. **Try it from USB.** On the PS2, start wLaunchELF and run `APPS/APP_RIPTOPLCROSSBAR/RIPTOPL-CROSSBAR.ELF` from the USB drive.
 3. **Copy it to the internal drive** by following [Copy from USB to the internal drive](#copy-from-usb-to-the-internal-drive).
 4. In this RiptOPL, choose **Settings > Theme & Artwork > Theme > Theme > TidebarMotion** and save.
+
+Updating from v1.0? Copy both `APPS` and `THM` again. The title list and the Disc page's picture are in them.
 
 Don't use **Check for Updates** in this build. It installs the official RiptOPL over it.
 
@@ -64,6 +80,7 @@ The internal drive should now have:
 ```
 ata0:/APPS/APP_RIPTOPLCROSSBAR/RIPTOPL-CROSSBAR.ELF
 ata0:/APPS/APP_RIPTOPLCROSSBAR/title.cfg
+ata0:/APPS/APP_RIPTOPLCROSSBAR/titles.txt
 ata0:/THM/thm_TidebarMotion/conf_theme.cfg   (and its pictures)
 ```
 
@@ -75,6 +92,41 @@ Good to know:
 - The confirm button is X or Circle, depending on your settings. The bottom of the screen shows which.
 
 **If you use the PSBBN installer,** also put the `APP_RIPTOPLCROSSBAR` folder in the `APPS` folder on your PC. When the installer synchronizes games and apps, it deletes any app from the PS2 that isn't on the PC.
+
+## USB drives
+
+The USB page needs **Settings > Devices > BDM Devices Start Mode = Auto** and **USB = On**. This build turns USB on once. If you turn it off, it stays off.
+
+## The Disc page
+
+Put in a PS2 disc and a Disc page shows up after the drives. Open the tray and it goes away.
+
+- **Cross** starts the disc.
+- **Triangle** stores it on the internal drive or starts it with Neutrino.
+
+The title comes from `titles.txt` in the app's folder. A game you have already stored shows the name you gave it. PS1 discs, films and music have no page.
+
+## Store games and apps on the internal drive
+
+**Try it with one game first.** Turn on **Write Operations** in Settings. The internal drive must be the exFAT one, with its page showing in RiptOPL.
+
+- **From USB or a PSxMemCard's SD card:** highlight the game or app on its own page, press **Triangle** and choose **Store on Internal Drive**.
+- **From a PS2 CD or DVD:** wait for the Disc page, press **Triangle** and choose **Store on Internal Drive**. The title is filled in, so press **Start** to accept it or change it first. A disc that isn't in the list gets its ID instead.
+
+A bar shows the progress, and Circle stops it (Cross, if Circle is your confirm button). The original stays, nothing on the internal drive is replaced, and a stopped or failed copy is removed. Covers come along. Game settings and virtual memory cards don't.
+
+**If you use the PSBBN installer,** stored games show up in RiptOPL but not in PSBBN's own menu. The installer's Synchronize removes games that aren't on the PC.
+
+## Covers
+
+The covers belong to the games' publishers, so they are not in this repository. `Get covers.bat` fetches them on a Windows PC from [xlenore/ps2-covers](https://github.com/xlenore/ps2-covers). It has not been tested on Windows yet.
+
+1. Extract the whole zip, open `Covers` and double-click **Get covers.bat**. If Windows warns about it, choose **More info > Run anyway**.
+2. Choose your region. North America is about 1,900 covers and a 350 MB download. You can stop at any time, and the next run continues.
+3. The tool makes an `ART` folder with one file, `art.tar`. Copy the folder to the internal drive the way you copied `APPS` and `THM`, and merge it.
+4. In RiptOPL, turn on **Settings > Theme & Artwork > Artwork > Cover Art .tar Archive** and save. The first start after that takes a little longer.
+
+Not every game has a cover. Separate covers in `ART` still work for games that aren't in the file.
 
 ## Boot straight to this RiptOPL
 
@@ -179,7 +231,9 @@ Start your normal RiptOPL. Both share one settings file, so pick another theme t
 
 ## Status
 
-Reported working on a real PS2. The PS button is reported working with a PS5 controller on a BlueRetro adapter. Booting straight to this RiptOPL and turning off the startup sound are reported working on a HOSDMenu-only install. RiptOPL's test suite passes with these changes. It is based on RiptOPL's development code from December 27, 2026, not on a stable release.
+**New on this branch:** the USB page, the Disc page, storing, the titles and reading covers from `art.tar` were tested in PCSX2. They are not yet confirmed on a real PS2.
+
+**From v1.0:** reported working on a real PS2. The PS button is reported working with a PS5 controller on a BlueRetro adapter. Booting straight to this RiptOPL and turning off the startup sound are reported working on a HOSDMenu-only install. RiptOPL's test suite passes with these changes. It is based on RiptOPL's development code from December 27, 2026, not on a stable release.
 
 ## Building it yourself
 
@@ -198,9 +252,11 @@ The result is `build/editions/ra-gcc/bin/riptopl.elf`. RiptOPL's documentation c
 SHA-256 of the included ELF:
 
 ```
-abcd996171438c77a5a5d72a0cc0359c21a143fb634d62eea6414d67f892552c
+fe674468f794b118d093b0592226d49485ed42d63730fbaa528d1e8e504d02dd
 ```
 
 ## License
 
 RiptOPL is by NathanNeurotic and its contributors, under the Academic Free License 3.0. The modified build and the patch are under the same license. See `LICENSE` and `licenses/CREDITS`.
+
+`titles.txt` is made from PCSX2's game list, under the GPL 3.0. See `licenses/titles_CREDITS.txt`.

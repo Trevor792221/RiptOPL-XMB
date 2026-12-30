@@ -1,0 +1,5 @@
+APPS/APP_RIPTOPLCROSSBAR/titles.txt is made from the game list of PCSX2 v2.4.0
+(bin/resources/GameIndex.yaml, https://github.com/PCSX2/pcsx2) with
+source/make_titles.py: names in plain letters, sorted by disc ID.
+License: GPL-3.0 (titles_GPL-3.0.txt). PCSX2 credits sonyindex.com,
+serialstation.com, psxdatacenter.com and redump.org for the data.
